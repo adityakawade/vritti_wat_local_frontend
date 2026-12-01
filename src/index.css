@@ -1,0 +1,171 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@theme {
+  --color-page: #0b1120;
+  --color-content: #f1f5f9;
+  --color-sidebar: #091522;
+  --color-panel: #111e2b;
+  --color-field: #0b1724;
+  --color-primary: #14b8a6;
+  --color-action: #14b8a6;
+  --color-muted: #94a3b8;
+}
+
+:root {
+  --chat-dot: #243347;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-page: #f1f5f9;
+  --color-content: #0f172a;
+  --color-sidebar: #ffffff;
+  --color-panel: #ffffff;
+  --color-field: #f8fafc;
+  --color-primary: #0f766e;
+  --color-muted: #475569;
+  --color-slate-100: #0f172a;
+  --color-slate-600: #94a3b8;
+  --color-slate-700: #cbd5e1;
+  --color-slate-800: #e2e8f0;
+  --color-teal-100: #134e4a;
+  --color-teal-200: #115e59;
+  --color-teal-300: #0f766e;
+  --color-teal-800: #5eead4;
+  --color-teal-900: #ccfbf1;
+  --color-teal-950: #d1fae5;
+  --color-amber-200: #92400e;
+  --color-amber-300: #92400e;
+  --color-amber-950: #fef3c7;
+  --color-emerald-200: #166534;
+  --color-emerald-950: #dcfce7;
+  --color-green-300: #166534;
+  --color-orange-200: #7c2d12;
+  --color-orange-300: #9a3412;
+  --color-orange-900: #fdba74;
+  --color-orange-950: #ffedd5;
+  --color-red-200: #991b1b;
+  --color-red-300: #b91c1c;
+  --color-red-900: #fca5a5;
+  --color-red-950: #fee2e2;
+  --chat-dot: #dbe5ee;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    font-family: system-ui, sans-serif;
+    background-color: var(--color-page);
+    color: var(--color-content);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
+  }
+}
+
+@utility audience-scrollbar {
+  scrollbar-color: var(--color-slate-500) transparent;
+}
+
+@utility panel-surface {
+  @apply rounded-lg border border-slate-700 bg-panel;
+}
+
+@utility data-table {
+  @apply w-full border-separate border-spacing-0 text-left text-xs;
+
+  & > thead {
+    @apply bg-field;
+  }
+
+  & > thead > tr > th {
+    @apply h-9 border-b border-slate-700 px-2 font-semibold;
+  }
+
+  & > tbody > tr > :is(th, td) {
+    @apply h-10 border-b border-slate-200 px-2 dark:border-slate-800;
+  }
+
+  & > tbody > tr:not([aria-selected="true"]):hover {
+    @apply bg-slate-50 dark:bg-slate-800/50;
+  }
+}
+
+@utility pagination-bar {
+  @apply flex shrink-0 flex-wrap items-center justify-between gap-1 border-t border-slate-700 px-2 py-1 text-xs;
+}
+
+@utility workspace-layout {
+  @apply grid min-w-0 grid-cols-1 gap-3;
+}
+
+@utility section-heading {
+  @apply text-base font-semibold tracking-tight;
+}
+
+@utility section-panel {
+  @apply min-w-0 rounded-lg border border-slate-700 bg-panel p-3 sm:p-4;
+}
+
+@utility inset-panel {
+  @apply min-w-0 rounded-lg border border-slate-700 bg-field p-3;
+}
+
+@utility section-toolbar {
+  @apply flex min-w-0 flex-wrap items-center justify-between gap-2;
+}
+
+@utility listing-heading {
+  @apply flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-2;
+}
+
+@utility listing-toolbar {
+  @apply grid min-w-0 shrink-0 grid-cols-1 items-center gap-1.5 @4xl:grid-cols-[minmax(16rem,1fr)_auto];
+}
+
+@utility listing-controls {
+  @apply flex min-w-0 flex-wrap items-center gap-1.5 @4xl:justify-end;
+}
+
+@utility listing-meta {
+  @apply flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-slate-700 text-xs;
+}
+
+@utility view-tab {
+  @apply inline-flex min-h-9 items-center gap-1 border-b-2 border-transparent px-2.5 text-xs font-semibold text-muted;
+
+  &:is([aria-current="step"], [aria-pressed="true"]) {
+    @apply border-teal-600 bg-teal-50 text-teal-700 dark:border-teal-400 dark:bg-teal-950 dark:text-teal-300;
+  }
+
+  &[aria-pressed="false"]:hover {
+    @apply bg-slate-50 dark:bg-slate-800;
+  }
+}
+
+@utility table-scroll {
+  @apply min-w-0 overflow-auto overscroll-contain rounded-lg border border-slate-700 bg-panel focus-visible:-outline-offset-2;
+}
+
+@utility empty-message {
+  @apply p-5 text-center text-sm text-muted;
+}
+
+@utility status-badge {
+  @apply inline-flex w-fit items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium;
+}
+
+.template-workspace {
+  height: max(26rem, calc(100dvh - 13rem));
+  scrollbar-color: var(--color-slate-500) transparent;
+}
+
+@media (width >= 64rem) {
+  .template-workspace {
+    height: max(28rem, calc(100dvh - 8rem));
+  }
+}

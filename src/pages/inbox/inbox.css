@@ -1,0 +1,142 @@
+﻿.workspace-shell:has(> div > main > .inbox-workspace) {
+  block-size: 100dvh;
+}
+
+.workspace-shell > div:has(> main > .inbox-workspace),
+main:has(> .inbox-workspace) {
+  display: flex;
+  min-block-size: 0;
+  flex-direction: column;
+}
+
+.workspace-shell > div:has(> main > .inbox-workspace) {
+  block-size: 100%;
+}
+
+.workspace-shell > div:has(> main > .inbox-workspace) > header {
+  flex: none;
+}
+
+main:has(> .inbox-workspace),
+.inbox-workspace {
+  flex: 1;
+}
+
+main:has(> .inbox-workspace) {
+  inline-size: 100%;
+  padding-block-end: 1rem;
+}
+
+.inbox-grid {
+  display: grid;
+  flex: 1;
+  min-block-size: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.inbox-pane {
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.inbox-pane > section {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+@media (width < 64rem) {
+  main:has(> .inbox-workspace) {
+    padding-block: 0.5rem;
+  }
+}
+
+@media (width >= 64rem) {
+  .inbox-grid {
+    grid-template-columns: minmax(14rem, 17rem) minmax(0, 1fr);
+  }
+}
+
+.inbox-pane [aria-label="Messages"] {
+  overflow-anchor: none;
+}
+
+/* Keep the chat mounted while the details track expands and collapses. */
+.inbox-thread {
+  --details-width: clamp(12rem, 17vw, 15rem);
+  --details-duration: 280ms;
+  position: relative;
+  min-block-size: 0;
+  min-inline-size: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 0px);
+  column-gap: 0;
+  transition: grid-template-columns var(--details-duration) ease, column-gap var(--details-duration) ease;
+}
+
+.inbox-thread[data-details-open="true"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--details-width));
+  column-gap: 0.5rem;
+}
+
+.inbox-details-track {
+  display: flex;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: clip;
+}
+
+.inbox-details-track > section {
+  flex: none;
+  inline-size: var(--details-width);
+  transform: translateX(100%);
+  transition: transform var(--details-duration) ease;
+}
+
+.inbox-thread[data-details-open="true"] .inbox-details-track > section {
+  transform: translateX(0);
+}
+
+@media (width < 64rem) {
+  .inbox-thread,
+  .inbox-thread[data-details-open="true"] {
+    --details-width: min(20rem, 100%);
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 0;
+  }
+
+  .inbox-thread[data-details-open="true"] [data-inbox-pane="chat"] {
+    interactivity: inert;
+  }
+
+  .inbox-details-track {
+    position: absolute;
+    inset: 0 0 0 auto;
+    inline-size: var(--details-width);
+    pointer-events: none;
+  }
+
+  .inbox-thread[data-details-open="true"] .inbox-details-track {
+    pointer-events: auto;
+  }
+
+  .inbox-details-track > section {
+    inline-size: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inbox-thread {
+    --details-duration: 0ms;
+  }
+}
+
+@media (height < 30rem) {
+  .inbox-pane [aria-label="Messages"] {
+    min-block-size: 3rem;
+  }
+
+  .inbox-pane [aria-label="Message history and composer"] {
+    overflow-y: auto;
+  }
+}

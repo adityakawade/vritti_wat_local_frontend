@@ -1,0 +1,26 @@
+Paths relative to frontend/
+
+Modified application files
+src\components\ui\SearchInput.jsx
+src\index.css
+src\layouts\AppLayout.jsx
+src\layouts\Header.jsx
+src\pages\campaigns\CampaignsPage.jsx
+src\pages\campaigns\components\CampaignAudienceSelector.jsx
+src\pages\campaigns\components\DeliveryReport.jsx
+src\pages\contacts\components\ContactsTable.jsx
+src\pages\contacts\components\ContactsToolbar.jsx
+src\pages\contacts\components\TagSelector.jsx
+src\pages\contacts\ContactsPage.jsx
+src\pages\dashboard\components\RecentCampaigns.jsx
+src\pages\inbox\components\ConversationList.jsx
+src\pages\inbox\InboxPage.jsx
+src\pages\templates\components\TemplateCampaigns.jsx
+src\pages\templates\TemplatesPage.jsx
+
+Added files
+docs\listing-ui-v1.0.2\dark-before-after.png
+docs\listing-ui-v1.0.2\light-before-after.png
+src\components\ui\ListingLayout.jsx
+src\components\ui\useDebouncedSearch.js
+docs\listing-ui-v1.0.2\modified-files.txt

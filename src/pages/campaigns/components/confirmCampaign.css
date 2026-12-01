@@ -1,0 +1,25 @@
+.workspace-shell:has(main > [data-campaign-confirm]) {
+  height: 100dvh;
+}
+
+.workspace-shell > div:has(> main > [data-campaign-confirm]),
+main:has(> [data-campaign-confirm]),
+[data-campaign-confirm] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.workspace-shell > div:has(> main > [data-campaign-confirm]) {
+  height: 100%;
+}
+
+main:has(> [data-campaign-confirm]),
+[data-campaign-confirm] {
+  flex: 1;
+  width: 100%;
+}
+
+main:has(> [data-campaign-confirm]) {
+  padding-block: 1rem;
+}
