@@ -5,9 +5,9 @@ import ArchiveConfirmation from "../archive/ArchiveConfirmation.jsx";
 import { Plus } from "lucide-react";
 import { Modal } from "../../components/ui/Modal.jsx";
 import SearchInput from "../../components/ui/SearchInput.jsx";
-import PageNavigation from "../../components/ui/PageNavigation.jsx";
+import RowActionMenu from "../../components/ui/RowActionMenu.jsx";
 import { RelationshipFilter, RelationshipLinks } from "../../components/ui/RelationshipLinks.jsx";
-import { ListingHeading, ListingMeta, ListingPage } from "../../components/ui/ListingLayout.jsx";
+import { ListingHeading, ListingMeta, ListingPage, ListingPagination } from "../../components/ui/ListingLayout.jsx";
 import useDebouncedSearch from "../../components/ui/useDebouncedSearch.js";
 import { button, compactPrimary, menuCommand, primary, quietButton } from "../../components/ui/controlStyles.js";
 import { loadSegments } from "../../services/demoSegments.js";
@@ -107,7 +107,7 @@ function ContactsWorkspace({ action, routeKey, importedTag, linkedTagId, request
   const recentTag = revealedTag && tagGroups.find(tag => tag.id === revealedTag);
   const outsideSearch = recentTag && !searchText(recentTag.name).includes(tagQuery);
   const pinnedTag = recentTag && (!relatedTagIds || relatedTagIds.has(recentTag.id)) && (!outsideSearch || showOutsideSearch) ? recentTag : null;
-  const tagRows = pinnedTag && visibleTags ? [pinnedTag, ...visibleTags.records.filter(tag => tag.id !== pinnedTag.id)] : visibleTags?.records;
+  const tagRows = pinnedTag && visibleTags ? [pinnedTag, ...visibleTags.records.filter(tag => tag.id !== pinnedTag.id)] : visibleTags?.records ?? [];
   const selectedTags = useMemo(() => tagSelection.organizationId === settings.organizationId
     ? tagGroups.filter(tag => tagSelection.ids.has(tag.id)) : [], [settings.organizationId, tagGroups, tagSelection]);
   const selectedTagIds = new Set(selectedTags.map(tag => tag.id));
@@ -455,7 +455,19 @@ function ContactsWorkspace({ action, routeKey, importedTag, linkedTagId, request
       onClick={() => setTagEditor({})}><Plus size={16} aria-hidden="true" />Add tag</button> : <button type="button" className={compactPrimary} onClick={() => setSegmentEditor({})}>
         <Plus size={16} aria-hidden="true" />New Segment</button>;
 
-  return <ListingPage scrollable={tab === "Contacts"} className={tab === "Contacts" ? "contacts-workspace" : "contacts-workspace tags-workspace"}>
+  const viewMeta = count => <ListingMeta count={count}>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
+        <div role="group" aria-label="Contact views" className="flex flex-wrap gap-0.5">
+          {tabs.map(label => <button key={label} type="button" aria-pressed={tab === label}
+            onClick={() => { if (label !== "Contacts") refreshMetadata(); if (label !== tab) setRevealedTag(null); setTab(label); clearSelection(); }} className="view-tab">{label}</button>)}
+        </div>
+        {tab === "Contacts" && <ContactListActions filters={filters} onFilter={changeFilters} campaignTag={campaignTag}
+          onBulk={mode => mode === "archive" ? archiveSelection() : setBulk(mode)} selected={selectionCount} filtered={results.total ?? 0} onExport={exportScope}
+          onSelectAll={() => { setSelected(new Set()); setAllMatching(true); }} onClearSelection={clearSelection} />}
+      </div>
+    </ListingMeta>;
+
+  return <ListingPage>
     <ListingHeading title={tab === "Segments" ? "Segments" : "Contacts"} action={addAction} />
     {tab === "Contacts" && <ContactsToolbar tags={tags} filters={filters} onFilter={changeFilters} search={search}
       onSearch={value => { if (!value.trim()) setDebouncedQuery(""); setSearch(value); resetPage(); }} sort={sort} onSort={value => { setSort(value); resetPage(); }}
@@ -474,20 +486,11 @@ function ContactsWorkspace({ action, routeKey, importedTag, linkedTagId, request
         empty={relationships.campaignsAvailable ? "No matching campaigns." : "Campaign data unavailable."}
         detail={item => item.status && <CampaignStatus status={item.status} />} />
     </div>}
-    <ListingMeta count={tab === "Contacts" ? contactCount : matchingTags ? `${matchingTags.length.toLocaleString()} ${matchingTags.length === 1 ? "tag" : "tags"}` : null}>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
-        <div role="group" aria-label="Contact views" className="flex flex-wrap gap-0.5">
-          {tabs.map(label => <button key={label} type="button" aria-pressed={tab === label}
-            onClick={() => { if (label !== "Contacts") refreshMetadata(); if (label !== tab) setRevealedTag(null); setTab(label); clearSelection(); }} className="view-tab">{label}</button>)}
-        </div>
-        {tab === "Contacts" && <ContactListActions filters={filters} onFilter={changeFilters} campaignTag={campaignTag}
-          onBulk={mode => mode === "archive" ? archiveSelection() : setBulk(mode)} selected={selectionCount} filtered={results.total ?? 0} onExport={exportScope}
-          onSelectAll={() => { setSelected(new Set()); setAllMatching(true); }} onClearSelection={clearSelection} />}
-      </div>
-    </ListingMeta>
-    {tab === "Tags" && <div className="panel-surface flex min-h-0 flex-1 flex-col overflow-clip">
+    {tab !== "Segments" && viewMeta(tab === "Contacts" ? contactCount
+      : matchingTags ? `${matchingTags.length.toLocaleString()} ${matchingTags.length === 1 ? "tag" : "tags"}` : null)}
+    {tab === "Tags" && <div className="listing-panel">
       <div ref={tagScroll} data-relationship-scroll role="region" aria-label="Tag results" tabIndex={0}
-        className="audience-scrollbar min-h-0 flex-1 overflow-auto overscroll-contain focus-visible:-outline-offset-2">
+        className="listing-results">
         <table className="data-table min-w-144 table-fixed">
           <colgroup>
             <col className="w-8 sm:w-11" />
@@ -522,16 +525,19 @@ function ContactsWorkspace({ action, routeKey, importedTag, linkedTagId, request
               empty={relationships.campaignsAvailable ? "Not used" : "Campaign data unavailable"}
               view={{ href: "/campaigns?audienceTag=" + encodeURIComponent(tag.id), label: "View campaigns" }}
               detail={item => <CampaignStatus status={item.status} />} /></td>
-            <td><div className="flex items-center gap-0.5">
-              <button type="button" className={quietButton} aria-label={`Rename ${tag.name}`} onClick={() => setTagEditor({ original: tag })}>Rename</button>
-              <button type="button" className={quietButton + " text-red-300"} aria-label={`Delete ${tag.name}`} onClick={() => confirmTagDelete([tag])}>Delete</button>
-            </div></td>
-          </tr>)}</tbody>
+            <td><RowActionMenu name={tag.name} commands={[
+              ["Rename", () => setTagEditor({ original: tag })],
+              ["Delete", () => confirmTagDelete([tag])],
+            ]} /></td>
+          </tr>)}
+            {!tagRows.length && <tr><td colSpan={5}><div role="status" className="empty-message">{!metadata ? "Loading tags..." : tagSearch.trim() || campaignFilter ? "No matching tags." : "No tags yet."}</div></td></tr>}
+          </tbody>
         </table>
-        {!tagRows.length && <p role="status" className="empty-message">No matching tags.</p>}
       </div>
-      <footer className="grid shrink-0 gap-1 border-t border-slate-700 px-2 py-1 text-xs sm:grid-cols-[minmax(0,1fr)_auto]">
+      <ListingPagination label="Tags" page={visibleTags?.page ?? 1} pages={visibleTags?.pages ?? 1}
+        onPage={page => { setRevealedTag(null); changeTagPage(page); }}>
         <div className="flex min-h-8 min-w-0 items-center justify-between gap-1 sm:justify-start sm:gap-3">
+          <span>Showing {visibleTags?.from ?? 0}–{visibleTags?.to ?? 0}</span>
           {selectedTags.length > 0 && <>
             <div role="status" className="shrink-0 leading-4">
               <div className="font-semibold">{selectedTags.length.toLocaleString()} selected</div>
@@ -541,13 +547,10 @@ function ContactsWorkspace({ action, routeKey, importedTag, linkedTagId, request
             <button type="button" className={quietButton + " text-red-300"} onClick={() => confirmTagDelete(selectedTags, true)}>Delete selected</button>
           </>}
         </div>
-        {visibleTags.pages > 1 && <div aria-label="Tags pagination" className="flex justify-end">
-          <PageNavigation page={visibleTags.page} pages={visibleTags.pages} onPage={page => { setRevealedTag(null); changeTagPage(page); }} />
-        </div>}
-      </footer>
+      </ListingPagination>
     </div>}
     {tab === "Segments" && <SegmentsPanel metadata={metadata ?? emptyContactMetadata} organizationId={settings.organizationId}
-      editor={segmentEditor} setEditor={setSegmentEditor}
+      editor={segmentEditor} setEditor={setSegmentEditor} renderMeta={viewMeta}
       onConsent={consent => { changeFilters({ ...defaultFilters, consent }); setTab("Contacts"); }} />}
     {tab === "Contacts" &&
       <ContactsTable page={results} filteredActive={Boolean(current?.result)} loading={loading}

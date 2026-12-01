@@ -1,15 +1,15 @@
 import { button, compactButton, compactField, compactPrimary } from "../../components/ui/controlStyles.js";
 import SearchInput from "../../components/ui/SearchInput.jsx";
-import { RelationshipFilter, RelationshipLinks } from "../../components/ui/RelationshipLinks.jsx";
-import { ListingHeading, ListingMeta, ListingPage } from "../../components/ui/ListingLayout.jsx";
-import PageNavigation from "../../components/ui/PageNavigation.jsx";
+import { RelationshipFilter, RelationshipLinks, TruncatedLink } from "../../components/ui/RelationshipLinks.jsx";
+import { ListingHeading, ListingMeta, ListingPage, ListingPagination } from "../../components/ui/ListingLayout.jsx";
+import RowActionMenu from "../../components/ui/RowActionMenu.jsx";
 import useDebouncedSearch from "../../components/ui/useDebouncedSearch.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Tag } from "lucide-react";
 import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import CampaignStatus from "./components/CampaignStatus.jsx";
 import { campaignStatuses } from "./campaignDisplay.js";
-import { campaignListingRows, filterCampaignRows, templateFilterCatalog } from "./campaignFilters.js";
+import { campaignListingRows, filterCampaignRows, orderCampaignRows, templateFilterCatalog } from "./campaignFilters.js";
 import TemplateFilter from "./components/TemplateFilter.jsx";
 import { contactPage } from "../contacts/contactQuery.js";
 import useRelationshipTagMetadata from "../contacts/useRelationshipTagMetadata.js";
@@ -20,10 +20,9 @@ import { Modal } from "../../components/ui/Modal.jsx";
 import { searchText } from "../../services/searchValues.js";
 import ArchiveConfirmation from "../archive/ArchiveConfirmation.jsx";
 import { archiveFeedback, canArchiveCampaign } from "../../services/archiveModel.js";
-import "./campaigns.css";
 
-const columns = ["Campaign", "State", "Template", "Number", "Scheduled", "Sent", "Cost", "Actions"];
-const pageSize = 100;
+const columns = ["Campaign", "State", "Template / Sender", "Scheduled", "Performance", "Actions"];
+const pageSizes = [25, 50, 100];
 const contactCount = tag => tag.count == null ? "" : `${tag.count.toLocaleString()} contacts`;
 
 const CampaignsPage = () => {
@@ -45,6 +44,7 @@ const CampaignsPage = () => {
   const [status, setStatus] = useState("");
   const query = useDebouncedSearch(searchText(search));
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
   const scroll = useRef(null);
   const [templates, setTemplates] = useState(loadTemplates);
   const [deleting, setDeleting] = useState(null);
@@ -62,9 +62,9 @@ const CampaignsPage = () => {
   const allRows = useMemo(() => campaignListingRows(activeCampaigns, catalog), [activeCampaigns, catalog]);
   const rows = useMemo(() => {
     const matches = filterCampaignRows(allRows, { query, status, templateIds });
-    if (!tagId) return matches;
+    if (!tagId) return orderCampaignRows(matches);
     const ids = new Set(relationships.byTag.get(tagId)?.map(({ id }) => id));
-    return matches.filter(({ campaign }) => ids.has(String(campaign.id)));
+    return orderCampaignRows(matches.filter(({ campaign }) => ids.has(String(campaign.id))));
   }, [allRows, query, status, templateIds, tagId, relationships.byTag]);
   const result = contactPage(rows, page, pageSize);
 
@@ -112,7 +112,7 @@ const CampaignsPage = () => {
   };
 
   return (
-    <ListingPage scrollable={false} className="campaigns-workspace">
+    <ListingPage>
       <ListingHeading title="Campaigns" action={<Link to="/campaigns/new" className={compactPrimary}>
         <Plus size={16} aria-hidden="true" />New campaign
       </Link>} />
@@ -134,67 +134,76 @@ const CampaignsPage = () => {
       </ListingMeta>
       {archiveNotice && <p role="status" className="shrink-0 text-xs text-muted">{archiveNotice}</p>}
       {state?.savedDraft && <p role="status" className="shrink-0 wrap-anywhere text-xs text-muted">Draft saved · {state.savedDraft}</p>}
-      <div className="panel-surface flex min-h-0 flex-1 flex-col overflow-clip">
-        <div ref={scroll} data-relationship-scroll className="audience-scrollbar min-h-0 flex-1 overflow-auto overscroll-contain focus-visible:-outline-offset-2" tabIndex={0} role="region" aria-label="Campaign results">
-          <table className="data-table min-w-208">
+      <div className="listing-panel">
+        <div ref={scroll} data-relationship-scroll className="listing-results" tabIndex={0} role="region" aria-label="Campaign results">
+          <table className="data-table min-w-196 table-fixed">
             <caption className="sr-only">Sample campaigns</caption>
+            <colgroup><col /><col className="w-26" /><col className="w-42" /><col className="w-38" /><col className="w-24" /><col className="w-28" /></colgroup>
             <thead className="sticky top-0 z-10">
-              <tr>{columns.map(column => <th key={column} scope="col" className={column === "Sent" || column === "Cost" ? "text-right" : undefined}>{column}</th>)}</tr>
+              <tr>{columns.map(column => <th key={column} scope="col" className={column === "Performance" ? "text-right" : undefined}>{column}</th>)}</tr>
             </thead>
             <tbody>
-              {result.records.map(({ campaign, display }) => (
-                <tr key={campaign.id}>
-                  <th scope="row" className="font-medium">
-                    <div className="w-52 max-w-64 sm:w-56">
-                    <Link to={campaign.status === "draft" ? `/campaigns/new?draft=${encodeURIComponent(campaign.id)}` : `/campaigns/${campaign.id}`}
-                      state={{ ...state, campaignListQuery: params.toString() }}
-                      title={campaign.name || "Untitled campaign"}
-                      className="block max-w-64 truncate text-primary underline underline-offset-4">{campaign.name || "Untitled campaign"}</Link>
-                    <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs font-normal">
-                      <Tag size={12} className="shrink-0 text-muted" aria-hidden="true" />
-                      <RelationshipLinks title="Audience tags" searchLabel="Search tags"
-                        items={relationships.byCampaign.get(String(campaign.id))}
-                        empty={relationships.campaignOptions.get(String(campaign.id))?.audienceLabel ?? "Audience tags unavailable"}
-                        view={{ href: "/contacts?tab=tags&campaign=" + encodeURIComponent(campaign.id), label: "View tags" }} detail={contactCount} />
-                    </div>
-                    </div>
-                  </th>
-                  <td><CampaignStatus status={campaign.status} />
-                    {campaign.status === "draft" && catalog.get(String(campaign.templateId))?.status === "pending"
-                      && <span className="block text-muted">Awaiting template approval</span>}
-                  </td>
-                  <td><span className="block max-w-48 truncate" title={display.templateName}>{display.templateName}</span></td>
-                  <td className="whitespace-nowrap">{display.number}</td>
-                  <td >{display.scheduled}</td>
-                  <td className="text-right tabular-nums">{campaign.sent}</td>
-                  <td className="text-right whitespace-nowrap tabular-nums">{display.cost}</td>
-                  <td >
-                    {campaign.status === "draft" ? <div className="flex min-w-max gap-1 whitespace-nowrap">
-                      <Link to={`/campaigns/new?draft=${encodeURIComponent(campaign.id)}`} className={compactButton}>Resume</Link>
-                      <button type="button" className={compactButton + " text-red-300"} onClick={() => setDeleting(campaign)}>Delete draft</button>
-                    </div> : <div className="flex gap-1"><button type="button" onClick={() => duplicate(campaign)} aria-label={`Duplicate ${campaign.name}`} className={compactButton}>
-                      Duplicate
-                    </button>{canArchiveCampaign(campaign) && <button type="button" className={compactButton}
-                      onClick={() => setArchiveRequest({ organizationId: settings.organizationId, id: campaign.id })}>Archive</button>}</div>}
-                  </td>
-                </tr>
-              ))}
-              {rows.length === 0 && <tr><td colSpan={columns.length} className="empty-message">No campaigns match your filters.</td></tr>}
+              {result.records.map(({ campaign, display }) => {
+                const cost = campaign.costInPaise == null || !Number.isFinite(Number(campaign.costInPaise)) ? "—" : display.cost;
+                return (
+                  <tr key={campaign.id}>
+                    <th scope="row" className="font-medium">
+                      <div className="min-w-0">
+                      <TruncatedLink item={{
+                        href: campaign.status === "draft" ? `/campaigns/new?draft=${encodeURIComponent(campaign.id)}` : `/campaigns/${campaign.id}`,
+                        name: campaign.name || "Untitled campaign",
+                      }} state={{ ...state, campaignListQuery: params.toString() }}
+                        className="block truncate font-semibold text-primary hover:underline" />
+                      <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs font-normal">
+                        <Tag size={12} className="shrink-0 text-muted" aria-hidden="true" />
+                        <RelationshipLinks visibleCount={1} title="Audience tags" searchLabel="Search tags"
+                          items={relationships.byCampaign.get(String(campaign.id))}
+                          empty={relationships.campaignOptions.get(String(campaign.id))?.audienceLabel ?? "Audience tags unavailable"}
+                          view={{ href: "/contacts?tab=tags&campaign=" + encodeURIComponent(campaign.id), label: "View tags" }} detail={contactCount} />
+                      </div>
+                      </div>
+                    </th>
+                    <td><CampaignStatus status={campaign.status} />
+                      {campaign.status === "draft" && catalog.get(String(campaign.templateId))?.status === "pending"
+                        && <span className="block text-muted">Awaiting template approval</span>}
+                    </td>
+                    <td>
+                      <span className="block truncate font-medium" title={display.templateName}>{display.templateName}</span>
+                      <span className="block truncate text-muted" title={display.number}>{display.number}</span>
+                    </td>
+                    <td><span className="block truncate" title={display.scheduled}>{display.scheduled}</span></td>
+                    <td className="text-right tabular-nums">
+                      <span className="block truncate" title="Messages sent">{campaign.sent ?? "—"}</span>
+                      <span className="block truncate text-muted" title={cost}>{cost}</span>
+                    </td>
+                    <td>
+                      <div className="flex items-center gap-1 whitespace-nowrap">
+                        {campaign.status === "draft" && <Link to={`/campaigns/new?draft=${encodeURIComponent(campaign.id)}`} className={compactButton}>Resume</Link>}
+                        <RowActionMenu name={campaign.name || "Untitled campaign"} commands={campaign.status === "draft"
+                          ? [["Delete draft", () => setDeleting(campaign)]]
+                          : [["Duplicate", () => duplicate(campaign)], ...(canArchiveCampaign(campaign)
+                            ? [["Archive", () => setArchiveRequest({ organizationId: settings.organizationId, id: campaign.id })]] : [])]} />
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {rows.length === 0 && <tr><td colSpan={columns.length} className="empty-message">{activeCampaigns.length ? "No campaigns match your filters." : "No campaigns yet."}</td></tr>}
             </tbody>
           </table>
         </div>
-        {result.pages > 1 && <footer className="pagination-bar justify-end" aria-label="Campaign pagination">
-          <PageNavigation page={result.page} pages={result.pages} onPage={changePage} />
-        </footer>}
+        <ListingPagination label="Campaigns" page={result.page} pages={result.pages} from={result.from} to={result.to}
+          size={pageSize} sizes={pageSizes} onPage={changePage} onSize={size => { setPageSize(size); changePage(1); }} />
       </div>
       {archiveRequest?.organizationId === settings.organizationId && <ArchiveConfirmation category="Campaigns"
         targets={[archiveRequest]} settings={settings} onClose={() => setArchiveRequest(null)}
-        onDone={result => { setArchiveNotice(archiveFeedback(result, false)); setArchiveRequest(null); }} />}
+        onDone={result => { setArchiveNotice(archiveFeedback(result, false)); setArchiveRequest(null);
+          if (result.successful.length) changePage(Math.min(page, Math.max(1, Math.ceil((rows.length - 1) / pageSize)))); }} />}
       {deleting && <Modal title="Delete campaign draft?" onClose={() => setDeleting(null)}>
         <p className="mb-3 text-sm">{deleting.name || "Untitled campaign"}</p>
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={button} onClick={() => setDeleting(null)}>Keep draft</button>
-          <button type="button" className={button + " text-red-300"} onClick={() => { deleteDraft(deleting.id); setDeleting(null); }}>Delete draft</button>
+          <button type="button" className={button + " text-red-300"} onClick={() => { deleteDraft(deleting.id); setDeleting(null); changePage(Math.min(page, Math.max(1, Math.ceil((rows.length - 1) / pageSize)))); }}>Delete draft</button>
         </div>
       </Modal>}
     </ListingPage>

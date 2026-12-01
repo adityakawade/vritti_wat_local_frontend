@@ -1,9 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import SearchInput from "../../components/ui/SearchInput.jsx";
-import PageNavigation from "../../components/ui/PageNavigation.jsx";
+import { ListingPagination } from "../../components/ui/ListingLayout.jsx";
+import RowActionMenu from "../../components/ui/RowActionMenu.jsx";
 import { Modal } from "../../components/ui/Modal.jsx";
-import { button, input, primary } from "../../components/ui/controlStyles.js";
+import { button, compactField, input, primary } from "../../components/ui/controlStyles.js";
 import { loadSegments, saveSegment, segmentCatalogEvent, segmentStorageKey } from "../../services/demoSegments.js";
 import { fetchSegmentCounts, segmentDefinitions } from "../../services/segmentRepository.js";
 import { writeAudienceSnapshot } from "../../services/audienceSnapshots.js";
@@ -101,7 +102,7 @@ function SegmentEditor({ organizationId, segment, metadata, onClose, onSave }) {
   </Modal>;
 }
 
-export default function SegmentsPanel({ metadata, organizationId, editor, setEditor, onConsent }) {
+export default function SegmentsPanel({ metadata, organizationId, editor, setEditor, onConsent, renderMeta }) {
   const [segments, setSegments] = useState(() => loadSegments(organizationId));
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("name");
@@ -152,16 +153,16 @@ export default function SegmentsPanel({ metadata, organizationId, editor, setEdi
   const rows = contactPage(matching, page, 15);
 
   return <>
-    <div className="flex shrink-0 flex-wrap items-center gap-2">
+    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
       <SearchInput className="w-full sm:w-76" label="Search segments" placeholder="Search segments" value={search}
         onChange={value => { setSearch(value); setPage(1); }} />
-      <select aria-label="Sort segments" className={input} value={sort} onChange={e => { setSort(e.target.value); setPage(1); }}>
+      <select aria-label="Sort segments" className={compactField} value={sort} onChange={e => { setSort(e.target.value); setPage(1); }}>
         {sorts.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
-      <span className="ml-auto text-xs text-muted">{matching.length.toLocaleString()} {matching.length === 1 ? "segment" : "segments"}</span>
     </div>
-    <div className="panel-surface flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div role="region" aria-label="Segment results" tabIndex={0} className="audience-scrollbar min-h-0 flex-1 overflow-auto overscroll-contain">
+    {renderMeta(`${matching.length.toLocaleString()} ${matching.length === 1 ? "segment" : "segments"}`)}
+    <div className="listing-panel">
+      <div role="region" aria-label="Segment results" tabIndex={0} className="listing-results">
         <table className="data-table min-w-[36rem]">
           <thead className="sticky top-0 z-10 bg-field"><tr>
             {["Segment name", "Type", "Tags", "Contacts", "Actions"].map(label => <th key={label} scope="col">{label}</th>)}
@@ -183,19 +184,20 @@ export default function SegmentsPanel({ metadata, organizationId, editor, setEdi
               <td><div className="flex items-center gap-1 whitespace-nowrap">
                 <Link className="rounded px-1.5 py-1 text-xs text-primary hover:underline"
                   aria-label={"New Campaign for " + segment.name} to={"/campaigns/new?" + new URLSearchParams({ segment: segment.id })}>New Campaign</Link>
-                <button type="button" className="rounded px-1.5 py-1 text-xs hover:bg-field" aria-label={"Rename " + segment.name}
-                  onClick={() => setEditor(segment)}>Rename</button>
-                <button type="button" className="rounded px-1.5 py-1 text-xs text-red-300 hover:bg-field" aria-label={"Delete " + segment.name}
-                  onClick={() => { setNotice(""); setDeleting(segment); }}>Delete</button>
+                <RowActionMenu name={segment.name} commands={[
+                  ["Rename", () => setEditor(segment)],
+                  ["Delete", () => { setNotice(""); setDeleting(segment); }],
+                ]} />
               </div></td>
             </tr>;
-          })}</tbody>
+          })}
+            {!rows.records.length && <tr><td colSpan={5}><div role="status" className="empty-message">
+              {query ? "No matching segments." : "No segments yet."}
+            </div></td></tr>}
+          </tbody>
         </table>
-        {!rows.records.length && <p role="status" className="empty-message">{query ? "No matching segments." : "No segments yet."}</p>}
       </div>
-      {rows.pages > 1 && <div className="flex justify-end border-t border-slate-700 p-2">
-        <PageNavigation page={rows.page} pages={rows.pages} onPage={setPage} />
-      </div>}
+      <ListingPagination label="Segments" page={rows.page} pages={rows.pages} from={rows.from} to={rows.to} onPage={setPage} />
     </div>
     {counts?.error && <p role="alert" className="text-xs text-red-300">Unable to load segment contact counts.</p>}
     {notice && <p role="status" className="text-xs">{notice}</p>}

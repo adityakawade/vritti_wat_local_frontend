@@ -1,5 +1,8 @@
+import PageNavigation from "./PageNavigation.jsx";
+import { compactField } from "./controlStyles.js";
+
 export function ListingPage({ children, scrollable = true, className = "", ...props }) {
-  return <section {...props} className={`@container relative flex min-h-0 min-w-0 flex-col gap-2 ${scrollable ? "template-workspace" : ""} ${className}`}>
+  return <section {...props} className={`@container relative flex min-h-0 min-w-0 flex-col gap-2 ${scrollable ? "list-workspace" : ""} ${className}`}>
     {children}
   </section>;
 }
@@ -28,4 +31,17 @@ export function ListingMeta({ children, actions, count }) {
       {count != null && <span role="status" className="tabular-nums">{count}</span>}
     </div>}
   </div>;
+}
+
+export function ListingPagination({ label, page, pages, from, to, onPage, sizes, size, onSize, disabled, children }) {
+  return <footer aria-label={label + " pagination"} className="pagination-bar">
+    {children ?? <span>{from == null ? "" : `Showing ${from.toLocaleString()}–${to.toLocaleString()}`}</span>}
+    <div className="ml-auto flex items-center gap-1">
+      {sizes && <select aria-label={label + " per page"} className={compactField} value={size} disabled={disabled}
+        onChange={event => onSize(Number(event.target.value))}>
+        {sizes.map(value => <option key={value} value={value}>{value} / page</option>)}
+      </select>}
+      <PageNavigation page={page} pages={pages} onPage={onPage} />
+    </div>
+  </footer>;
 }

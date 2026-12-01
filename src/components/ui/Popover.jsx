@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { button } from "./controlStyles.js";
 
-export default function Popover({ label, children, className = button + " flex h-8 items-center gap-1.5 px-2 py-1 text-xs", icon = true, title, onOpen, align = "start", maxWidth = 288, disabled = false }) {
+export default function Popover({ label, children, className = button + " flex h-8 items-center gap-1.5 px-2 py-1 text-xs", icon = true, title, onOpen, align = "start", maxWidth = 288, disabled = false, panelClassName = "panel-surface p-2", onKeyDown }) {
   const id = useId();
   const trigger = useRef(null);
   const popup = useRef(null);
@@ -45,8 +45,8 @@ export default function Popover({ label, children, className = button + " flex h
     <button id={id + "-trigger"} ref={trigger} type="button" disabled={disabled} aria-expanded={open} aria-controls={id} aria-label={title}
       className={className} onClick={toggle}>{label}{icon && <ChevronDown size={13} aria-hidden="true" />}</button>
     <div id={id} ref={popup} popover="auto" tabIndex={-1} onToggle={event => setOpen(event.newState === "open")}
-      onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); } }}
-      className="fixed inset-auto m-0 overflow-auto panel-surface p-2 text-xs text-content shadow-lg">
+      onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); } else onKeyDown?.(event); }}
+      className={`fixed inset-auto m-0 overflow-auto text-xs text-content shadow-lg ${panelClassName}`}>
       {children(close, open)}
     </div>
   </>;

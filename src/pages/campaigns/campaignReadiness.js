@@ -54,3 +54,7 @@ export function campaignLaunchBlock({ name, count, template, compatible, timing,
   return scheduleBlock(timing, date, rate, now) || templateConfigurationBlock(template);
 }
 
+
+export function canPersistCampaignDraft(name, existing) {
+  return Boolean(name.trim() || (existing && !existing.name?.trim()));
+}

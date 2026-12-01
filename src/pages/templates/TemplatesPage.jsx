@@ -1,6 +1,6 @@
 import SearchInput from "../../components/ui/SearchInput.jsx";
-import { ListingHeading, ListingMeta, ListingPage, ListingToolbar } from "../../components/ui/ListingLayout.jsx";
-import PageNavigation from "../../components/ui/PageNavigation.jsx";
+import { ListingHeading, ListingMeta, ListingPage, ListingPagination, ListingToolbar } from "../../components/ui/ListingLayout.jsx";
+import RowActionMenu from "../../components/ui/RowActionMenu.jsx";
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import Popover from "../../components/ui/Popover.jsx";
@@ -78,25 +78,11 @@ function Filters({ formRef, pending, onChange: change, onSubmit, onClear, onRese
   </ListingToolbar>;
 }
 
-function Checkbox({ label, checked, onChange }) {
-  return <input type="checkbox" aria-label={label} checked={checked} onChange={onChange} className="size-3.5 cursor-pointer align-middle accent-teal-700 dark:accent-teal-300" />;
-}
-
-function Pagination({ result, query, load }) {
-  return <footer aria-label="Templates pagination" className="pagination-bar">
-    <span>Showing {result.total ? (result.page - 1) * query.limit + 1 : 0}–{Math.min(result.page * query.limit, result.total)}</span>
-    <div className="flex items-center gap-1">
-      <CompactSelect label="Templates per page" options={[10, 25, 50].map(value => ({ value, label: value + ' / page' }))}
-        value={query.limit} onChange={value => load({ ...query, limit: Number(value), page: 1 })} />
-      <PageNavigation page={result.page} pages={result.pages} onPage={page => load({ ...query, page })} />
-    </div>
-  </footer>;
+function Checkbox({ label, checked, onChange, disabled }) {
+  return <input type="checkbox" aria-label={label} checked={checked} onChange={onChange} disabled={disabled} className="size-3.5 cursor-pointer align-middle accent-teal-700 dark:accent-teal-300" />;
 }
 
 function RowMenu({ item, actions }) {
-  const trigger = useRef(null);
-  const popup = useRef(null);
-  const [open, setOpen] = useState(false);
   const commands = [
     ['Preview', () => actions.openDetail(item, 'preview')],
     ...(eligible(item) ? [['Use in Campaign', () => actions.use(item)]] : []),
@@ -104,52 +90,28 @@ function RowMenu({ item, actions }) {
     [eligible(item) ? 'Copy and edit' : 'Duplicate', () => actions.openDetail(item, 'duplicate')],
     ['Delete', () => actions.remove([item.id])],
   ];
-  function toggleMenu() {
-    if (popup.current.matches(':popover-open')) { popup.current.hidePopover(); return; }
-    const bounds = trigger.current.getBoundingClientRect();
-    const menuHeight = 8 + commands.length * 28;
-    popup.current.style.left = Math.max(4, bounds.right - 144) + 'px';
-    popup.current.style.top = (bounds.bottom + menuHeight < window.innerHeight ? bounds.bottom : Math.max(4, bounds.top - menuHeight)) + 'px';
-    popup.current.showPopover();
-    popup.current.querySelector('button').focus();
-  }
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = () => { if (popup.current?.matches(':popover-open')) popup.current.hidePopover(); };
-    const area = trigger.current.closest('[data-explorer-scroll]');
-    area.addEventListener('scroll', dismiss);
-    window.addEventListener('resize', dismiss);
-    return () => {
-      area.removeEventListener('scroll', dismiss);
-      window.removeEventListener('resize', dismiss);
-    };
-  }, [open]);
-  return <>
-    <button ref={trigger} className={quiet} aria-label={'Actions for ' + item.name} aria-expanded={open} onClick={toggleMenu}><Icon name="more" /></button>
-    <div ref={popup} popover="auto" onToggle={event => setOpen(event.newState === 'open')}
-      className={'fixed inset-auto m-0 w-36 rounded-lg border bg-panel p-1 text-left text-xs text-content shadow-lg ' + border}>
-      {commands.map(([label, run]) => <button key={label} className="block min-h-7 w-full rounded px-2 text-left hover:bg-slate-50 focus-visible:outline-2 dark:hover:bg-slate-800"
-        onClick={() => { popup.current.hidePopover(); trigger.current.focus({ preventScroll: true }); run(); }}>{label}</button>)}
-    </div>
-  </>;
+  return <RowActionMenu name={item.name} commands={commands} icon={<Icon name="more" />} />;
 }
 
-function Table({ query, result, loading, selected, setSelected, actions, scroll }) {
-  const dateLabel = dateTypes.find(type => type.value === query.dateType).label;
+function Table({ query, result, loading, error, selected, setSelected, actions, scroll }) {
+  const initial = !query;
+  const { view, dateType = defaults.dateType, limit = 25 } = query ?? {};
+  const dateLabel = dateTypes.find(type => type.value === dateType).label;
   const cell = 'whitespace-nowrap text-left';
-  const empty = query.view === 'recent' ? 'No recently used templates match this view.' :
-    query.view === 'favorites' ? 'No favorites match this view. Star a template to save it here.' : 'No matching templates.';
-  const items = result?.records ?? [];
+  const empty = initial ? 'Search templates or select a view to get started.' : view === 'recent' ? 'No recently used templates match this view.' :
+    view === 'favorites' ? 'No favorites match this view. Star a template to save it here.' : 'No matching templates.';
+  const items = loading ? [] : result?.records ?? [];
+  const { page = 1, pages = 1, total = items.length } = result ?? {};
   const allSelected = items.length > 0 && items.every(item => selected.includes(item.id));
-  return <div className={'flex min-h-0 flex-col rounded-lg border bg-panel ' + border + (query.view === 'recent' ? '' : ' flex-1')}>
+  return <div className="listing-panel">
     <div ref={scroll} data-explorer-scroll tabIndex={0} role="region" aria-label="Template results" aria-busy={loading}
-      className={'min-h-0 overflow-auto overscroll-contain ' + (query.view === 'recent' ? '' : 'flex-1')}>
+      className="listing-results">
       <table className="data-table min-w-200 table-fixed">
         <colgroup>{columns.map((width, index) => <col key={index} style={width ? { width } : undefined} />)}</colgroup>
         <thead className="sticky top-0 z-10 bg-field">
           <tr>
             <th scope="col" className={'h-9 border-b text-center ' + border}>
-              <Checkbox label="Select all templates on this page" checked={!loading && allSelected} onChange={() => {
+              <Checkbox label="Select all templates on this page" checked={allSelected} disabled={!items.length} onChange={() => {
                 if (!loading) setSelected(allSelected ? [] : items.map(item => item.id));
               }} />
             </th>
@@ -173,16 +135,23 @@ function Table({ query, result, loading, selected, setSelected, actions, scroll 
             <td className={cell}>{item.category}</td>
             <td className={cell}>{item.language}</td>
             <td className={cell}><Badge status={item.status} /></td>
-            <td className={cell + ' ' + muted}>{dateLabelFor(item[query.dateType])}</td>
+            <td className={cell + ' ' + muted}>{dateLabelFor(item[dateType])}</td>
             <td className={cell}><CampaignUsage id={item.id} usage={item.campaignUsage} query={query} /></td>
             <td className="h-10 text-center"><RowMenu item={item} actions={actions} /></td>
           </tr>)}
+          {!loading && !items.length && <tr><td colSpan={columns.length}>
+            <div className="empty-message" role={error ? "alert" : "status"}>
+              {error ? <>{error} <button type="button" className="text-primary underline" onClick={() => actions.load(query)}>Retry</button></> : initial ? <><strong className="block text-content">Find your template</strong>{empty}</> : empty}
+            </div>
+          </td></tr>}
         </tbody>
       </table>
       {loading && <p className="sr-only" role="status">Loading templates…</p>}
-      {!loading && items.length === 0 && <p className={'p-5 text-center text-sm ' + muted} role="status">{empty}</p>}
     </div>
-    {!loading && result?.total > 0 && <Pagination result={result} query={query} load={actions.load} />}
+    <ListingPagination label="Templates" page={loading ? 1 : page} pages={loading ? 1 : pages}
+      from={initial || loading || error ? undefined : total ? (page - 1) * limit + 1 : 0} to={loading ? 0 : Math.min(page * limit, total)}
+      size={limit} sizes={view === 'recent' ? [5] : [10, 25, 50]} disabled={initial || loading || view === 'recent'}
+      onPage={next => actions.load({ ...query, page: next })} onSize={size => actions.load({ ...query, limit: size, page: 1 })} />
   </div>;
 }
 
@@ -401,14 +370,8 @@ export default function Explorer() {
           onClick={() => selectView(view)}><Icon name={icon} />{label}</button>)}
       </nav>
     </ListingMeta>
-    {!query && <div className="grid flex-1 content-center gap-1 px-4 text-center">
-      <p className="text-base font-semibold">Find your template</p>
-      <p className={'text-sm ' + muted}>Search templates or select a view to get started.</p>
-    </div>}
-    {request.error && <div role="alert" className="grid content-center justify-items-center gap-2 p-6 text-sm">
-      <p>{request.error}</p><button className={button} onClick={() => load(query)}>Retry</button>
-    </div>}
-    {query && !request.error && <Table query={query} result={result} loading={request.loading} selected={selected} setSelected={setSelected} actions={actions} scroll={scroll} />}
+    <Table query={query} result={result} loading={request.loading} error={request.error}
+      selected={selected} setSelected={setSelected} actions={actions} scroll={scroll} />
     {detail && <Modal title={detail.record?.name ?? detail.item.name} drawer fillDrawer onClose={closeDetail}
       headerStatus={detail.record && <Badge status={detail.record.status} />}
       headerDetails={detail.record && <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">

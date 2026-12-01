@@ -169,3 +169,41 @@
     height: max(28rem, calc(100dvh - 8rem));
   }
 }
+
+﻿.workspace-shell:has(> div > main > .list-workspace) {
+  block-size: 100dvh;
+}
+
+.workspace-shell > div:has(> main > .list-workspace),
+main:has(> .list-workspace) {
+  display: flex;
+  min-block-size: 0;
+  flex-direction: column;
+}
+
+.workspace-shell > div:has(> main > .list-workspace) {
+  block-size: 100%;
+}
+
+.workspace-shell > div:has(> main > .list-workspace) > :not(main) {
+  flex: none;
+}
+
+main:has(> .list-workspace),
+.list-workspace {
+  flex: 1;
+}
+
+main:has(> .list-workspace) {
+  inline-size: 100%;
+}
+
+
+@utility listing-panel {
+  @apply flex min-h-0 min-w-0 flex-1 flex-col overflow-clip rounded-lg border border-slate-700 bg-panel;
+}
+
+@utility listing-results {
+  @apply min-h-0 flex-1 overflow-auto overscroll-contain focus-visible:-outline-offset-2;
+  scrollbar-color: var(--color-slate-500) transparent;
+}

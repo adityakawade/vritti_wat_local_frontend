@@ -18,7 +18,7 @@ import CampaignAudienceSelector from "./components/CampaignAudienceSelector.jsx"
 import CampaignTemplatePicker from "./components/CampaignTemplatePicker.jsx";
 import ConfirmCampaign from "./components/ConfirmCampaign.jsx";
 import { templateStatusLabel } from "./campaignTemplateChoices.js";
-import { campaignLaunchBlock, campaignSendingNumbers, campaignStepBlocks, compatibleSender } from "./campaignReadiness.js";
+import { canPersistCampaignDraft, campaignLaunchBlock, campaignSendingNumbers, campaignStepBlocks, compatibleSender } from "./campaignReadiness.js";
 import { campaignAudienceTagIds, snapshotCampaignTags } from "../../services/tagCampaignRelationships.js";
 import { isSegment, loadSegments } from "../../services/demoSegments.js";
 import { writeAudienceSnapshot } from "../../services/audienceSnapshots.js";
@@ -116,14 +116,14 @@ const NewCampaignPage = () => {
 
   const persist = useEffectEvent(() => writeDraft());
   function writeDraft() {
-    if (restoring) return;
+    if (restoring || !canPersistCampaignDraft(name, initial)) return false;
     const saved = saveDraft({
       id: draftId, organizationId: settings.organizationId, name, templateId, numberId: senderId, step,
       audienceSelection: { tagIds: groups.filter(id => !isSegment(id)), segmentIds: groups.filter(id => isSegment(id) && id !== optedInSegment), contactIds: contacts.map(contact => contact.id),
         includeAllOptedIn: groups.includes(optedInSegment) },
       schedulePreference: { timing, date, speed }, retryCappedNextDay: retry, updatedAt: new Date().toISOString(),
     });
-    if (params.get("draft") !== draftId) setParams(previous => {
+    if (saved && params.get("draft") !== draftId) setParams(previous => {
       const next = new URLSearchParams(previous);
       next.set("draft", draftId);
       return next;
@@ -131,7 +131,7 @@ const NewCampaignPage = () => {
     return saved;
   }
   useEffect(() => {
-    if (!restoring && (initial || name || templateId || senderId || groups.length || contacts.length || step || date || speed || !retry || timing !== "now")) persist();
+    if (!restoring && canPersistCampaignDraft(name, initial)) persist();
   }, [initial, restoring, name, templateId, senderId, groups, contacts, step, timing, date, speed, retry]);
   useEffect(() => {
     const refresh = () => setTemplates(loadTemplates());
@@ -536,6 +536,7 @@ const NewCampaignPage = () => {
         {step ? <button type="button" className={button} disabled={checking || restoring} onClick={() => requestStep(step - 1)}>Back</button> : <Link to="/campaigns" className={button}>Cancel</Link>}
         <div className="flex flex-wrap gap-2">
           <button type="button" className={button} disabled={checking || restoring} onClick={() => {
+            if (!canPersistCampaignDraft(name, initial)) { setError("Enter a campaign name before saving a draft."); return; }
             if (writeDraft()) navigate("/campaigns", { state: { savedDraft: name.trim() || "Untitled campaign" } });
           }}>Save draft</button>
           <button type="submit" value="next" className={primary + (step === 1 || step === 3 ? " disabled:opacity-50" : "")} disabled={checking || restoring || awaitingImport || !audience || (step === 1 && !compatible) || (step === 3 && Boolean(launchBlock))}>{step < 3 ? "Next" : timing === "later" ? "Schedule demo" : "Queue demo"}</button>

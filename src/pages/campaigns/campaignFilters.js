@@ -1,5 +1,5 @@
 ﻿import { campaignTemplates } from "../../mocks/campaigns.js";
-import { phoneMatches, phoneQuery, searchText } from "../../services/searchValues.js";
+import { phoneMatches, phoneQuery, searchText, timestamp } from "../../services/searchValues.js";
 import { campaignDisplay } from "./campaignDisplay.js";
 import { whatsAppAccountsForOrganization } from "../../services/demoSettings.js";
 
@@ -62,3 +62,15 @@ export function filterCampaignRows(rows, { query, status, templateIds }) {
     (!query || terms.some(term => term.includes(query)) || phoneMatches(display.number, digits)));
 }
 
+
+export function orderCampaignRows(rows) {
+  const dated = rows.map(row => {
+    const latest = timestamp(row.campaign.updatedAt);
+    const created = timestamp(row.campaign.createdAt);
+    return { row, date: Number.isFinite(latest) ? latest : Number.isFinite(created) ? created : -Infinity };
+  });
+  dated.sort((a, b) => a.date === b.date
+    ? Number.isFinite(a.date) ? String(a.row.campaign.id).localeCompare(String(b.row.campaign.id)) : 0
+    : b.date - a.date);
+  return dated.map(({ row }) => row);
+}

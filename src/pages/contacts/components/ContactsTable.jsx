@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
-import { menuCommand as command, quietButton as quiet } from "../../../components/ui/controlStyles.js";
-import { MoreHorizontal } from "lucide-react";
-import PageNavigation from "../../../components/ui/PageNavigation.jsx";
+import { ListingPagination } from "../../../components/ui/ListingLayout.jsx";
+import RowActionMenu from "../../../components/ui/RowActionMenu.jsx";
 import ContactPopover from "./ContactPopover.jsx";
 import { consentLabels } from "../contactData.js";
 
@@ -11,7 +10,6 @@ const status = {
   opted_out: "bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-300",
   unknown: "bg-gray-100 text-gray-700 dark:bg-slate-700 dark:text-slate-200",
 };
-const count = value => value.toLocaleString();
 
 export function Checkbox({ label, mixed, ...props }) {
   const input = useRef(null);
@@ -42,14 +40,12 @@ function ContactRow({ contact, selected, onSelect, onEdit, onExport, onCopy, onA
     <td className={cell}><span className={`status-badge whitespace-nowrap ${status[consent]}`}>{consentLabels[consent]}</span></td>
     <td className={cell}><ContactTags tags={contact.tags} name={name} /></td>
     <td className={cell + " text-center"}>
-      <ContactPopover label={<MoreHorizontal size={16} aria-hidden="true" />} title={`Actions for ${name}`} icon={false} className={quiet}>
-        {close => <>
-          <button type="button" className={command} onClick={() => { close(); onEdit(contact); }}>Edit contact</button>
-          <button type="button" className={command} onClick={() => { close(); onCopy(contact.phone); }}>Copy phone number</button>
-          <button type="button" className={command} onClick={() => { close(); onExport([contact]); }}>Export contact</button>
-          <button type="button" className={command} onClick={() => { close(); onArchive(contact); }}>Archive contact</button>
-        </>}
-      </ContactPopover>
+      <RowActionMenu name={name} commands={[
+        ["Edit contact", () => onEdit(contact)],
+        ["Copy phone number", () => onCopy(contact.phone)],
+        ["Export contact", () => onExport([contact])],
+        ["Archive contact", () => onArchive(contact)],
+      ]} />
     </td>
   </tr>;
 }
@@ -57,8 +53,8 @@ function ContactRow({ contact, selected, onSelect, onEdit, onExport, onCopy, onA
 export default function ContactsTable({ page, size, selected, onSelect, onPageSelect, onEdit, onExport, onCopy, onArchive, onPage, onSize, scroll, filteredActive, empty, loading, error, onRetry }) {
   const selectedCount = page.records.reduce((sum, contact) => sum + Number(selected.has(contact.id)), 0);
   const allSelected = selectedCount > 0 && selectedCount === page.records.length;
-  return <div className="flex min-h-0 flex-1 flex-col panel-surface">
-    <div ref={scroll} data-contact-results role="region" aria-label="Contact results" aria-busy={loading} tabIndex={0} className="min-h-0 flex-1 overflow-auto overscroll-contain">
+  return <div className="listing-panel">
+    <div ref={scroll} data-contact-results role="region" aria-label="Contact results" aria-busy={loading} tabIndex={0} className="listing-results">
       <table className="data-table min-w-175 table-fixed">
         <caption className="sr-only">Contacts</caption>
         <colgroup>{[32, null, 146, 96, 220, 64].map((width, index) => <col key={index} style={width ? { width } : undefined} />)}</colgroup>
@@ -70,21 +66,14 @@ export default function ContactsTable({ page, size, selected, onSelect, onPageSe
           </tr>
         </thead>
         <tbody>{page.records.map(contact => <ContactRow key={contact.id} contact={contact} selected={selected.has(contact.id)}
-          onSelect={() => onSelect(contact.id)} onEdit={onEdit} onExport={onExport} onCopy={onCopy} onArchive={onArchive} />)}</tbody>
+          onSelect={() => onSelect(contact.id)} onEdit={onEdit} onExport={onExport} onCopy={onCopy} onArchive={onArchive} />)}
+          {!page.records.length && <tr><td colSpan={6}><div role={error ? "alert" : "status"} className="empty-message">
+            {empty} {error && <button type="button" className="text-primary underline" onClick={onRetry}>Retry</button>}
+          </div></td></tr>}
+        </tbody>
       </table>
-      {!page.records.length && <p role={error ? "alert" : "status"} className="empty-message">
-        {empty} {error && <button type="button" className="text-primary underline" onClick={onRetry}>Retry</button>}
-      </p>}
     </div>
-    <footer aria-label="Contacts pagination" className="pagination-bar">
-      <span role="status">{filteredActive ? `Showing ${count(page.from)}–${count(page.to)}` : ""}</span>
-      <div className="flex flex-wrap items-center gap-1">
-        <select aria-label="Contacts per page" value={size} onChange={event => onSize(Number(event.target.value))}
-          className="h-8 rounded-md border border-slate-600 bg-field px-2">
-          {[25, 50, 100].map(value => <option key={value} value={value}>{value} / page</option>)}
-        </select>
-        <PageNavigation page={page.page} pages={page.pages} onPage={onPage} />
-      </div>
-    </footer>
+    <ListingPagination label="Contacts" page={page.page} pages={page.pages} from={filteredActive ? page.from : undefined}
+      to={page.to} size={size} sizes={[25, 50, 100]} onPage={onPage} onSize={onSize} />
   </div>;
 }

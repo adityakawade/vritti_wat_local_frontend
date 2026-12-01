@@ -7,7 +7,7 @@ import useDebouncedSearch from "./useDebouncedSearch.js";
 import { menuCommand } from "./controlStyles.js";
 import { searchText } from "../../services/searchValues.js";
 
-function TruncatedLink({ item }) {
+export function TruncatedLink({ item, state, className = "block truncate text-primary underline underline-offset-2" }) {
   const tip = useRef(null);
 
   function hide() {
@@ -26,8 +26,8 @@ function TruncatedLink({ item }) {
     panel.style.top = (anchor.bottom + height + 8 < window.innerHeight ? anchor.bottom + 4 : Math.max(8, anchor.top - height - 4)) + "px";
   }
 
-  return <span className="min-w-0">
-    <Link to={item.href} className="block truncate text-primary underline underline-offset-2"
+  return <span className="block min-w-0">
+    <Link to={item.href} state={state} className={className}
       onPointerEnter={show} onPointerLeave={hide} onFocus={show} onBlur={hide}
       onKeyDown={event => { if (event.key === "Escape") hide(); }}>{item.name}</Link>
     <span ref={tip} popover="manual" role="tooltip"
@@ -90,15 +90,15 @@ export function RelationshipFilter({ items, selected, onChange, label, all, sear
   </Popover>;
 }
 
-export function RelationshipLinks({ items = [], empty, title, searchLabel, view, detail }) {
-  const hidden = items.length - 2;
+export function RelationshipLinks({ items = [], empty, title, searchLabel, view, detail, visibleCount = 2 }) {
+  const hidden = items.length - visibleCount;
   if (!items.length) return <span className="truncate text-muted">{empty}</span>;
   return <div className="flex min-w-0 items-center gap-1 whitespace-nowrap">
-    {items.slice(0, 2).map((item, index) => <span key={item.id} className="flex min-w-0 items-center">
+    {items.slice(0, visibleCount).map((item, index) => <span key={item.id} className="flex min-w-0 items-center">
       {item.href ? <TruncatedLink item={item} /> : <span title={item.name} className="min-w-0 truncate text-muted">{item.name}</span>}
-      {!index && items.length > 1 && <span className="shrink-0 text-muted" aria-hidden="true">,</span>}
+      {!index && visibleCount > 1 && items.length > 1 && <span className="shrink-0 text-muted" aria-hidden="true">,</span>}
     </span>)}
-    {hidden > 0 && <Popover label={`+${hidden.toLocaleString()} ...`} title={`${title}, ${hidden.toLocaleString()} more`} icon={false}
+    {hidden > 0 && <Popover label={`+${hidden.toLocaleString()}${visibleCount === 1 ? "" : " ..."}`} title={`${title}, ${hidden.toLocaleString()} more`} icon={false}
       className="shrink-0 rounded px-0.5 font-medium text-primary underline underline-offset-2">
       {(close, open) => open && <div className="whitespace-normal">
         <h3 className="mb-2 font-semibold">{title} ({items.length.toLocaleString()})</h3>

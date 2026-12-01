@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { RotateCcw } from "lucide-react";
-import { ListingHeading, ListingPage } from "../../components/ui/ListingLayout.jsx";
+import { ListingHeading, ListingMeta, ListingPage, ListingPagination } from "../../components/ui/ListingLayout.jsx";
 import Popover from "../../components/ui/Popover.jsx";
-import PageNavigation from "../../components/ui/PageNavigation.jsx";
 import SearchInput from "../../components/ui/SearchInput.jsx";
-import { compactButton, compactField, compactPrimary, menuCommand } from "../../components/ui/controlStyles.js";
+import { compactButton, compactPrimary, menuCommand } from "../../components/ui/controlStyles.js";
 import { archiveFeedback, archiveMatches, archiveOrder } from "../../services/archiveModel.js";
 import { archivedContactPage } from "../../services/archiveRepository.js";
 import { campaignsForOrganization } from "../../services/demoCampaigns.js";
@@ -103,20 +102,8 @@ function ArchiveWorkspace({ settings }) {
     setRevision(value => value + 1);
   }
 
-  return <ListingPage scrollable={false} className="campaigns-workspace">
+  return <ListingPage>
     <ListingHeading title="Archive" />
-    <p className="shrink-0 text-xs text-muted sm:text-sm">Archived items are hidden from active lists. Their history is preserved.</p>
-    <div role="group" aria-label="Archive categories" className="flex shrink-0 flex-wrap gap-0.5 border-b border-slate-700">
-      {categories.map(label => {
-        const count = label === "Contacts" ? contactCount : campaigns === null ? null : archivedCampaigns.length;
-        return <button key={label} type="button" aria-pressed={category === label} disabled={selecting}
-          className="view-tab"
-          onClick={() => { setCategory(label); setNotice(""); }}>
-          {label}
-          <span className="tabular-nums">{count?.toLocaleString() ?? "—"}</span>
-        </button>;
-      })}
-    </div>
     <div className="flex shrink-0 flex-wrap items-center gap-1.5">
       <SearchInput label={`Search archived ${category.toLowerCase()}`} placeholder={isContacts ? "Search by name or phone" : "Search campaign name"}
         className="w-full shrink-0 sm:w-76" value={query} onChange={value => change({ query: value, page: 1, selectedOnly: false })} />
@@ -133,6 +120,20 @@ function ArchiveWorkspace({ settings }) {
           onClick={() => confirm([...selection.values()])}><RotateCcw size={14} aria-hidden="true" />Restore selected ({selection.size.toLocaleString()})</button>
       </div>
     </div>
+    <ListingMeta count={loading || error ? null : matching.toLocaleString() + " matching"}>
+      <div role="group" aria-label="Archive categories" className="flex shrink-0 flex-wrap gap-0.5">
+        {categories.map(label => {
+          const count = label === "Contacts" ? contactCount : campaigns === null ? null : archivedCampaigns.length;
+          return <button key={label} type="button" aria-pressed={category === label} disabled={selecting}
+            className="view-tab"
+            onClick={() => { setCategory(label); setNotice(""); }}>
+            {label}
+            <span className="tabular-nums">{count?.toLocaleString() ?? "—"}</span>
+          </button>;
+        })}
+      </div>
+      <p className="text-xs text-muted">Archived items are hidden from active lists. Their history is preserved.</p>
+    </ListingMeta>
     {selection.size > 0 && <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
       <button className="text-xs text-primary underline" type="button" aria-pressed={selectedOnly}
         onClick={() => change({ selectedOnly: !selectedOnly, page: 1 })}>{selectedOnly ? "Show matching" : "Show selected"}</button>
@@ -141,9 +142,9 @@ function ArchiveWorkspace({ settings }) {
       {selection.size > visibleSelection && <span className="text-xs text-muted">{(selection.size - visibleSelection).toLocaleString()} selected outside this page</span>}
     </div>}
     {notice && <p role="status" className="shrink-0 text-xs text-content">{notice}</p>}
-    <div className="panel-surface flex min-h-0 flex-1 flex-col overflow-clip">
+    <div className="listing-panel">
       <div role="region" aria-label={`Archived ${category.toLowerCase()}`} aria-busy={loading} tabIndex={0}
-        className="audience-scrollbar min-h-0 flex-1 overflow-auto overscroll-contain">
+        className="listing-results">
         <table className={`data-table table-fixed ${isContacts ? "min-w-175" : "min-w-144"}`}>
           <thead className="sticky top-0 z-10 bg-field">
             <tr><th scope="col" className="w-9"><Checkbox label="Select all records on this page" checked={allOnPage}
@@ -163,22 +164,19 @@ function ArchiveWorkspace({ settings }) {
               <td className="tabular-nums">{new Date(record.archivedAt).toLocaleString()}</td>
               <td><button className={compactButton} type="button" disabled={selecting} onClick={() => confirm([idTarget(record)])}>Restore</button></td>
             </tr>;
-          })}</tbody>
-        </table>
-        {!records.length && <p className="empty-message" role={error ? "alert" : "status"}>
+          })}
+          {!records.length && <tr><td colSpan={isContacts ? 6 : 5}><div className="empty-message" role={error ? "alert" : "status"}>
           {error ? <>Archive data could not be loaded. <button type="button" className="text-primary underline"
             onClick={() => { if (isContacts) setRevision(value => value + 1); else window.dispatchEvent(new Event("vritti-campaign-catalog")); }}>Retry</button></>
             : loading ? "Loading archived contacts…" : !total ? `No archived ${category.toLowerCase()}.` : !matching ? "No archived records match your search."
               : <button type="button" className="text-primary underline" onClick={() => change({ page: currentPage })}>Show the last available page</button>}
-        </p>}
+          </div></td></tr>}
+          </tbody>
+        </table>
       </div>
-      <footer className="pagination-bar" aria-label="Archive pagination">
-        <span>{matching.toLocaleString()} matching</span>
-        <div className="flex items-center gap-1"><select aria-label="Records per page" className={compactField} value={size}
-          onChange={event => change({ size: Number(event.target.value), page: 1 })}>
-          {[25, 50, 100].map(value => <option key={value} value={value}>{value} / page</option>)}</select>
-          <PageNavigation page={currentPage} pages={pages} onPage={value => change({ page: value })} /></div>
-      </footer>
+      <ListingPagination label="Archive" page={currentPage} pages={pages}
+        from={records.length ? (currentPage - 1) * size + 1 : 0} to={records.length ? (currentPage - 1) * size + records.length : 0}
+        size={size} sizes={[25, 50, 100]} onPage={value => change({ page: value })} onSize={value => change({ size: value, page: 1 })} />
     </div>
     {confirmation && <ArchiveConfirmation {...confirmation} settings={settings} restore onClose={() => setConfirmation(null)} onDone={restored} />}
   </ListingPage>;
