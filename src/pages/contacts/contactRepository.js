@@ -157,6 +157,7 @@ export async function searchContactPage(criteria, { signal } = {}) {
   return {
     ...contactPage(matches, criteria.page, criteria.size),
     total: matches.length,
+    version: 1,
     metadata: readContactMetadata() ?? indexContacts(data).metadata,
   };
 }

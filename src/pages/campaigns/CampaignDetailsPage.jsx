@@ -81,6 +81,7 @@ const CampaignDetailsPage = () => {
     bodySamples: { ...messageTemplate?.examples, ...messageTemplate?.bodySamples, first_name: campaign.firstName || "" },
   };
   const recipients = campaign.status === "completed" && campaign.templateSnapshot?.complete ? (sendPlan ?? []).filter(item => item.status !== "skipped") : getDemoRecipients(campaign);
+  const archivedSkips = sendPlan?.filter(item => item.status === "skipped" && item.skipReason === "Contact archived").length ?? 0;
   const retryCount = recipients.filter(({ status }) => status === "capped").length;
   const queuedCount = recipients.filter(({ status }) => status === "queued").length;
   const details = [
@@ -117,6 +118,7 @@ const CampaignDetailsPage = () => {
           <button type="button" onClick={duplicate} className={actionClass}>Duplicate</button>
         </div>
       </div>
+      {archivedSkips > 0 && <p role="status" className="text-sm text-muted">{archivedSkips.toLocaleString()} recipients skipped because their contacts were archived.</p>}
       {campaign.resolveOnSchedule && <p className="text-sm text-muted">The audience will be resolved when this campaign is due.</p>}
       {campaign.executedAt && !campaign.audienceCount && <p role="status" className="text-sm text-muted">No eligible recipients were found at execution.</p>}
       {snapshotId && snapshotResult?.snapshotId === snapshotId && !sendPlan && <p role="alert" className="text-sm">The saved recipient snapshot is unavailable.</p>}

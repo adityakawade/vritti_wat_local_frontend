@@ -114,10 +114,10 @@ export function applyImport(data, preview, mode, sharedTags, { confirmed, optInS
     const { number, kind, phone, name, consent } = row;
     if (kind === "invalid") { errors.push([String(number), phone, row.error]); continue; }
     const existing = byPhone.get(phone);
-    if (kind === "repeated" || (existing && mode === "skip")) {
+    if (kind === "repeated" || (existing && (mode === "skip" || existing.archivedAt))) {
       skipped++;
       if (kind === "repeated") repeated++;
-      errors.push([String(number), phone, kind === "repeated" ? "Duplicate within the CSV." : "Existing contact skipped."]);
+      errors.push([String(number), phone, kind === "repeated" ? "Duplicate within the CSV." : existing.archivedAt ? "Archived contact skipped. Restore it before importing updates." : "Existing contact skipped."]);
       continue;
     }
     const tags = [...new Set([...row.tags, ...sharedTags].map(catalog.resolve).filter(Boolean))];

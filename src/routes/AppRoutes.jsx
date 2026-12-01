@@ -1,4 +1,5 @@
 import { createBrowserRouter, createRoutesFromElements, Navigate, Route } from "react-router-dom";
+import ArchivePage from "../pages/archive/ArchivePage.jsx";
 import AppLayout from "../layouts/AppLayout.jsx";
 import AuthLayout from "../layouts/AuthLayout.jsx";
 import CampaignLayout from "../layouts/CampaignLayout.jsx";
@@ -38,7 +39,7 @@ const router = createBrowserRouter(createRoutesFromElements(
       <Route path="/templates/:id/edit" element={<TemplateDraftPage />} />
       <Route path="/contacts" element={<ContactsPage />} />
       <Route path="/settings" element={<SettingsPage />} />
-      <Route path="/archive" element={<p className="panel-surface empty-message">No archived records.</p>} />
+      <Route path="/archive" element={<ArchivePage />} />
       <Route path="*" element={<p className="panel-surface empty-message">Choose a page from the navigation.</p>} />
     </Route>
   </>

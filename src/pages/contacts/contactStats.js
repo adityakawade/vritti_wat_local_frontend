@@ -10,7 +10,10 @@ export function buildIndexes({ contacts, tags }) {
   const countries = new Set();
   const audience = [];
   let hasDates = false;
+  let total = 0;
   for (const contact of contacts) {
+    if (contact.archivedAt) continue;
+    total++;
     const consent = Object.hasOwn(consentLabels, contact.consent) ? contact.consent : "unknown";
     consentCounts[consent]++;
     const country = countryCode(contact.phone);
@@ -26,7 +29,7 @@ export function buildIndexes({ contacts, tags }) {
   return {
     audience,
     metadata: {
-      tags, total: contacts.length, countries: [...countries].sort(), hasDates, consentCounts,
+      tags, total, countries: [...countries].sort(), hasDates, consentCounts,
       tagCounts: Object.fromEntries(tagCounts),
       tagGroups: tags.map(name => ({ id: "tag:" + name, name, count: eligibleByTag.get(name).size })),
       optedInEntries: audience.length, optedInUnique: eligiblePhones.size,
@@ -37,7 +40,7 @@ export function buildIndexes({ contacts, tags }) {
 function eligibleGroups(records) {
   const phones = new Map();
   for (const record of records) {
-    if (record.consent !== "opted_in") continue;
+    if (record.archivedAt || record.consent !== "opted_in") continue;
     const phone = normalizePhone(record.phone);
     if (!phone) continue;
     const tags = phones.get(phone) ?? new Set();
@@ -59,6 +62,8 @@ export function updateImportMetadata(previous, tags, before, changes) {
   let hasDates = previous.hasDates;
   let optedInEntries = previous.optedInEntries;
   function count(record, delta) {
+    if (record.archivedAt) return;
+    total += delta;
     const consent = Object.hasOwn(consentLabels, record.consent) ? record.consent : "unknown";
     consentCounts[consent] += delta;
     if (consent === "opted_in" && normalizePhone(record.phone)) optedInEntries += delta;
@@ -67,7 +72,6 @@ export function updateImportMetadata(previous, tags, before, changes) {
   for (const record of changes) {
     const old = entries.get(record.id);
     if (old) count(old, -1);
-    else total++;
     count(record, 1);
     entries.set(record.id, record);
     const country = countryCode(record.phone);

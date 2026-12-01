@@ -1,4 +1,4 @@
-import { readStoredContactData } from "./contactStore.js";
+import { readArchivedContacts, readStoredContactData } from "./contactStore.js";
 import { queryContacts, contactPage } from "./contactQuery.js";
 import { buildIndexes } from "./contactStats.js";
 import { normalizePhone } from "./contactData.js";
@@ -10,7 +10,8 @@ import { resolveSegmentCampaign } from "../campaigns/segmentAudience.js";
 
 function getEligibleContacts(contacts) {
   const eligible = [];
-  for (const { id, name, phone, consent, tags } of contacts) {
+  for (const { id, name, phone, consent, tags, archivedAt } of contacts) {
+    if (archivedAt) continue;
     const number = consent === "opted_in" && normalizePhone(phone);
     if (number) eligible.push({ id, name, number, tags });
   }
@@ -19,6 +20,10 @@ function getEligibleContacts(contacts) {
 
 self.onmessage = async ({ data: { type, criteria, selection, includeRecipients, organizationId, segments } }) => {
   try {
+    if (type === "archive") {
+      self.postMessage({ result: await readArchivedContacts(organizationId, criteria) });
+      return;
+    }
     const data = await readStoredContactData(organizationId);
     if (type === "segmentCounts") {
       const metadata = data.metadata ?? buildIndexes(data).metadata;
@@ -52,6 +57,7 @@ self.onmessage = async ({ data: { type, criteria, selection, includeRecipients, 
       result: {
         ...contactPage(matches, criteria.page, criteria.size),
         total: matches.length,
+        version: data.version,
         metadata: data.metadata ?? buildIndexes(data).metadata,
       }
     });

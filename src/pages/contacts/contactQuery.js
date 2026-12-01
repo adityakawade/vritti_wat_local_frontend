@@ -22,6 +22,7 @@ export function queryContacts(contacts, search, filters, sort) {
   if ((filters.from && !start) || (filters.to && !end) || (start && end && start > end)) return [];
   if (end) end.setDate(end.getDate() + 1);
   const matches = contacts.filter(contact => {
+    if (contact.archivedAt) return false;
     if (query && !searchText(contact.name).includes(query) && !phoneMatches(contact.phone, digits)) return false;
     if (filters.consent && (contact.consent || "unknown") !== filters.consent) return false;
     if (filters.country && countryCode(contact.phone) !== filters.country) return false;

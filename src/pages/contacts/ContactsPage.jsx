@@ -1,5 +1,7 @@
+import { archiveFeedback } from "../../services/archiveModel.js";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useLocation, useOutletContext, useSearchParams } from "react-router-dom";
+import ArchiveConfirmation from "../archive/ArchiveConfirmation.jsx";
 import { Plus } from "lucide-react";
 import { Modal } from "../../components/ui/Modal.jsx";
 import SearchInput from "../../components/ui/SearchInput.jsx";
@@ -84,6 +86,7 @@ function ContactsWorkspace({ action, routeKey, importedTag, linkedTagId, request
   const [importing, setImporting] = useState(() => action === "import" && !getImportJob());
   const [bulk, setBulk] = useState("");
   const [notice, setNotice] = useState("");
+  const [archiveTargets, setArchiveTargets] = useState(null);
   const scroll = useRef(null);
   const tagScroll = useRef(null);
   const handledRoute = useRef(linkedTagId ? null : routeKey);
@@ -387,6 +390,27 @@ function ContactsWorkspace({ action, routeKey, importedTag, linkedTagId, request
     if (allMatching) return matchingContacts(criteria, data).filter(({ id }) => !selected.has(id));
     return matchingContacts(criteria, { contacts: data.contacts.filter(({ id }) => selected.has(id)) });
   }
+  async function archiveSelection() {
+    const organizationId = settings.organizationId;
+    try {
+      const data = allMatching ? await readContactData(organizationId) : null;
+      const targets = allMatching ? resolveSelected(data).map(({ id }) => ({ id })) : [...selected].map(id => ({ id }));
+      if (targets.length !== selectionCount || (allMatching && data.version !== results.version)) {
+        setNotice("The matching contacts changed. Refresh your selection and try again.");
+        return;
+      }
+      if (targets.length) setArchiveTargets(targets);
+    } catch {
+      setNotice("The selected contacts could not be loaded.");
+    }
+  }
+  async function finishArchive(result) {
+    setArchiveTargets(null);
+    clearSelection();
+    setNotice(archiveFeedback(result, false));
+    setRevision(value => value + 1);
+    await refreshMetadata();
+  }
   async function applyBulk(values) {
     try {
       const data = await readContactData();
@@ -416,7 +440,7 @@ function ContactsWorkspace({ action, routeKey, importedTag, linkedTagId, request
   async function exportScope(scope) {
     try {
       const data = await readContactData();
-      exportContacts(scope === "all" ? data.contacts : scope === "filtered" ? matchingContacts(criteria, data) : resolveSelected(data));
+      exportContacts(scope === "all" ? data.contacts.filter(contact => !contact.archivedAt) : scope === "filtered" ? matchingContacts(criteria, data) : resolveSelected(data));
     } catch {
       setNotice("Unable to export contacts.");
     }
@@ -457,7 +481,7 @@ function ContactsWorkspace({ action, routeKey, importedTag, linkedTagId, request
             onClick={() => { if (label !== "Contacts") refreshMetadata(); if (label !== tab) setRevealedTag(null); setTab(label); clearSelection(); }} className="view-tab">{label}</button>)}
         </div>
         {tab === "Contacts" && <ContactListActions filters={filters} onFilter={changeFilters} campaignTag={campaignTag}
-          onBulk={setBulk} selected={selectionCount} filtered={results.total ?? 0} onExport={exportScope}
+          onBulk={mode => mode === "archive" ? archiveSelection() : setBulk(mode)} selected={selectionCount} filtered={results.total ?? 0} onExport={exportScope}
           onSelectAll={() => { setSelected(new Set()); setAllMatching(true); }} onClearSelection={clearSelection} />}
       </div>
     </ListingMeta>
@@ -529,7 +553,7 @@ function ContactsWorkspace({ action, routeKey, importedTag, linkedTagId, request
       <ContactsTable page={results} filteredActive={Boolean(current?.result)} loading={loading}
         error={current?.error} onRetry={() => setRevision(value => value + 1)}
         size={size} selected={pageSelection} onSelect={id => selectIds([id])} onPageSelect={add => selectIds(results.records.map(contact => contact.id), add)}
-        onEdit={setEditor} onExport={exportContacts} onCopy={copyPhone} onPage={changePage} onSize={value => { setSize(value); resetPage(); }}
+        onEdit={setEditor} onExport={exportContacts} onCopy={copyPhone} onArchive={contact => setArchiveTargets([{ id: contact.id }])} onPage={changePage} onSize={value => { setSize(value); resetPage(); }}
         scroll={scroll} empty={empty} />}
     {notice && <div className={tab === "Contacts" ? "absolute right-3 bottom-14 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-2 panel-surface px-3 py-2 shadow-lg" : "flex items-center gap-2"}>
       <p role="status" className="min-w-0 wrap-anywhere text-xs text-content">{notice}{tab === "Tags" && outsideSearch ? " · Outside the current search." : ""}</p>
@@ -562,6 +586,8 @@ function ContactsWorkspace({ action, routeKey, importedTag, linkedTagId, request
     {editor && <ContactEditor key={editor.id ?? "new"} contact={{ ...editor, consent: editor.consent || "unknown" }} tags={tags}
       onSave={saveContact} onCancel={() => setEditor(null)} onEdit={setEditor} onOpenTags={refreshMetadata} />}
     {importing && <ContactImport tags={tags} initialTags={filters.tags} onCancel={() => setImporting(false)} onOpenTags={refreshMetadata} />}
+    {archiveTargets && <ArchiveConfirmation category="Contacts" targets={archiveTargets} settings={settings}
+      onClose={() => setArchiveTargets(null)} onDone={finishArchive} />}
     {bulk && <BulkTags mode={bulk} count={selectionCount} tags={tags} onApply={applyBulk} onClose={() => setBulk("")} />}
   </ListingPage>;
 }

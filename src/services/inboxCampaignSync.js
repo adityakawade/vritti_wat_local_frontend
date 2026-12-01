@@ -66,21 +66,22 @@ export function executeInboxMockSends(now = Date.now()) {
       const available = availableSendingNumbers(settings).some(sender => String(sender.id) === String(campaign.numberId));
       const mediaReady = await verifyTemplateMedia(campaign.templateSnapshot, organizationId).then(() => true, () => false);
       const contacts = recipients.length && available && mediaReady ? (await readContactData(organizationId)).contacts : [];
-      const eligible = new Map(contacts.filter(contact => contact.consent === "opted_in")
+      const eligible = new Map(contacts.filter(contact => !contact.archivedAt && contact.consent === "opted_in")
         .map(contact => [contact.id, normalizePhone(contact.phone)]));
+      const archivedIds = new Set(contacts.filter(contact => contact.archivedAt).map(contact => contact.id));
       const sentAt = new Date(now).toISOString();
       const outcomes = recipients.map(recipient => ({ ...recipient, status: !available || !mediaReady ? "failed" : !eligible.get(recipient.id) || eligible.get(recipient.id) !== normalizePhone(recipient.number)
-        ? "skipped" : "sent", sentAt, updated: sentAt, tries: 1 }));
+        ? "skipped" : "sent", ...(archivedIds.has(recipient.id) && { skipReason: "Contact archived" }), sentAt, updated: sentAt, tries: 1 }));
       const reference = "outcomes:" + campaign.id;
       await writeAudienceSnapshot("campaigns", organizationId, reference, outcomes);
       const latest = loadCampaigns();
-      const active = latest.find(item => item.id === campaign.id && item.status === campaign.status);
+      const active = campaignsForOrganization(latest, organizationId).find(item => item.id === campaign.id && item.status === campaign.status && !item.archivedAt);
       if (!active) continue;
       const { recipients: planned, ...rest } = active;
       void planned;
       const completed = { ...rest, recipientSnapshot: reference, status: "completed", completedAt: sentAt,
         sent: outcomes.filter(item => item.status === "sent").length };
-      if (!saveCampaigns(latest.map(item => item.id === campaign.id ? completed : item), { allowInMemoryFallback: false })) continue;
+      if (!saveCampaigns(latest.map(item => item === active ? completed : item), { allowInMemoryFallback: false })) continue;
       await project(completed, organizationId);
     }
   }

@@ -16,7 +16,8 @@ export function resolveSegmentCampaign(records, metadata, selection, segments, i
   const ineligible = new Set();
   let totalEntries = 0;
   let memberships = 0;
-  for (const { id, name, phone, consent, tags: contactTags } of records) {
+  for (const { id, name, phone, consent, tags: contactTags, archivedAt } of records) {
+    if (archivedAt) continue;
     const number = normalizePhone(phone);
     const eligible = consent === "opted_in" && number;
     const matches = (membershipCounts.get(id) ?? 0) + Number(individualIds.has(id)) +

@@ -18,6 +18,8 @@ import usePersistedCampaigns from "../../services/usePersistedCampaigns.js";
 import { loadTemplates, templateCatalogEvent } from "../../services/demoTemplates.js";
 import { Modal } from "../../components/ui/Modal.jsx";
 import { searchText } from "../../services/searchValues.js";
+import ArchiveConfirmation from "../archive/ArchiveConfirmation.jsx";
+import { archiveFeedback, canArchiveCampaign } from "../../services/archiveModel.js";
 import "./campaigns.css";
 
 const columns = ["Campaign", "State", "Template", "Number", "Scheduled", "Sent", "Cost", "Actions"];
@@ -26,6 +28,9 @@ const contactCount = tag => tag.count == null ? "" : `${tag.count.toLocaleString
 
 const CampaignsPage = () => {
   const { campaigns, duplicateCampaign, deleteDraft, settings } = useOutletContext();
+  const [archiveRequest, setArchiveRequest] = useState(null);
+  const [archiveNotice, setArchiveNotice] = useState("");
+  const activeCampaigns = useMemo(() => campaigns.filter(campaign => !campaign.archivedAt), [campaigns]);
   const navigate = useNavigate();
   const { state } = useLocation();
   const [params, setParams] = useSearchParams();
@@ -54,7 +59,7 @@ const CampaignsPage = () => {
     };
   }, []);
 
-  const allRows = useMemo(() => campaignListingRows(campaigns, catalog), [campaigns, catalog]);
+  const allRows = useMemo(() => campaignListingRows(activeCampaigns, catalog), [activeCampaigns, catalog]);
   const rows = useMemo(() => {
     const matches = filterCampaignRows(allRows, { query, status, templateIds });
     if (!tagId) return matches;
@@ -127,6 +132,7 @@ const CampaignsPage = () => {
       <ListingMeta count={`${rows.length.toLocaleString()} ${rows.length === 1 ? "campaign" : "campaigns"} · Sample data`}>
       {templateIds.size > 0 && <Link to="/templates" state={state} className="text-primary underline">Back to templates</Link>}
       </ListingMeta>
+      {archiveNotice && <p role="status" className="shrink-0 text-xs text-muted">{archiveNotice}</p>}
       {state?.savedDraft && <p role="status" className="shrink-0 wrap-anywhere text-xs text-muted">Draft saved · {state.savedDraft}</p>}
       <div className="panel-surface flex min-h-0 flex-1 flex-col overflow-clip">
         <div ref={scroll} data-relationship-scroll className="audience-scrollbar min-h-0 flex-1 overflow-auto overscroll-contain focus-visible:-outline-offset-2" tabIndex={0} role="region" aria-label="Campaign results">
@@ -166,9 +172,10 @@ const CampaignsPage = () => {
                     {campaign.status === "draft" ? <div className="flex min-w-max gap-1 whitespace-nowrap">
                       <Link to={`/campaigns/new?draft=${encodeURIComponent(campaign.id)}`} className={compactButton}>Resume</Link>
                       <button type="button" className={compactButton + " text-red-300"} onClick={() => setDeleting(campaign)}>Delete draft</button>
-                    </div> : <button type="button" onClick={() => duplicate(campaign)} aria-label={`Duplicate ${campaign.name}`} className={compactButton}>
+                    </div> : <div className="flex gap-1"><button type="button" onClick={() => duplicate(campaign)} aria-label={`Duplicate ${campaign.name}`} className={compactButton}>
                       Duplicate
-                    </button>}
+                    </button>{canArchiveCampaign(campaign) && <button type="button" className={compactButton}
+                      onClick={() => setArchiveRequest({ organizationId: settings.organizationId, id: campaign.id })}>Archive</button>}</div>}
                   </td>
                 </tr>
               ))}
@@ -180,6 +187,9 @@ const CampaignsPage = () => {
           <PageNavigation page={result.page} pages={result.pages} onPage={changePage} />
         </footer>}
       </div>
+      {archiveRequest?.organizationId === settings.organizationId && <ArchiveConfirmation category="Campaigns"
+        targets={[archiveRequest]} settings={settings} onClose={() => setArchiveRequest(null)}
+        onDone={result => { setArchiveNotice(archiveFeedback(result, false)); setArchiveRequest(null); }} />}
       {deleting && <Modal title="Delete campaign draft?" onClose={() => setDeleting(null)}>
         <p className="mb-3 text-sm">{deleting.name || "Untitled campaign"}</p>
         <div className="flex flex-wrap justify-end gap-2">

@@ -1,3 +1,4 @@
+import { archiveMatches, archiveRecord } from "../../services/archiveModel.js";
 import { contactOrganization, contactStorageKey, contactWorkspaceKey, loadContacts, normalizePhone } from "./contactData.js";
 import { buildIndexes, updateImportMetadata } from "./contactStats.js";
 import { editTagMembership, editTagMetadata, preserveTagIds, removeTagMemberships, removeTagMetadata, tagNameError } from "./tagModel.js";
@@ -13,12 +14,20 @@ export function usesContactDatabase(organizationId = contactOrganization()) {
 
 function openDatabase(organizationId) {
   if (!databases.has(organizationId)) databases.set(organizationId, new Promise((resolve, reject) => {
-    const request = indexedDB.open(contactWorkspaceKey(contactStorageKey, organizationId), 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore("contacts", { keyPath: "id" }).createIndex("phone", "phone");
-      request.result.createObjectStore("workspace");
+    const request = indexedDB.open(contactWorkspaceKey(contactStorageKey, organizationId), 2);
+    request.onupgradeneeded = ({ oldVersion }) => {
+      if (!oldVersion) {
+        request.result.createObjectStore("contacts", { keyPath: "id" }).createIndex("phone", "phone");
+        request.result.createObjectStore("workspace");
+      }
+      request.transaction.objectStore("contacts").createIndex("archivedAt", "archivedAt");
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onblocked = () => reject(Error("Close other app tabs to finish updating the contacts database."));
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => { db.close(); databases.delete(organizationId); };
+      resolve(db);
+    };
     request.onerror = () => reject(request.error);
   }).catch(error => { databases.delete(organizationId); throw error; }));
   return databases.get(organizationId);
@@ -100,7 +109,7 @@ export function updateTagDatabase({ original, originals = original ? [original] 
       if (error) throw Error(error);
     }
     const names = new Set(originals.map(tag => tag.name));
-    if (originals.some(tag => (metadata.tagCounts[tag.name] ?? 0) > 0)) {
+    if (originals.length) {
       for (const contact of await requestResult(contacts.getAll())) {
         const changed = name === null ? removeTagMemberships(contact, names) : editTagMembership(contact, original.name, name);
         if (changed) contacts.put(changed);
@@ -140,5 +149,77 @@ export async function readInboxContact(organizationId, id, phone) {
   return transaction("readonly", async contacts => {
     const byId = id == null ? undefined : await requestResult(contacts.get(id));
     return byId ?? await requestResult(contacts.index("phone").get(phone));
+  }, organizationId);
+}
+
+export function readArchivedContacts(organizationId, { query = "", page = 1, size = 25, oldest = false, selection = false, ids } = {}) {
+  return transaction("readonly", async contacts => {
+    const index = contacts.index("archivedAt");
+    const total = await requestResult(index.count());
+    const records = [];
+    let matching = 0;
+    const offset = (page - 1) * size;
+    const selected = ids ? new Set(ids) : null;
+    const filtered = Boolean(query || selected);
+    if (!size && !selection) return { records, matching: total, total };
+    await new Promise((resolve, reject) => {
+      const request = index.openCursor(null, oldest ? "next" : "prev");
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor || (!filtered && !selection && records.length >= size)) { resolve(); return; }
+        if (!filtered && !selection && matching === 0 && offset) {
+          matching = offset;
+          cursor.advance(offset);
+          return;
+        }
+        const record = cursor.value;
+        if ((!selected || selected.has(record.id)) && archiveMatches(record, query)) {
+          if (selection) records.push({ id: record.id, archivedAt: record.archivedAt });
+          else if (matching >= offset && records.length < size) records.push(record);
+          matching++;
+        }
+        cursor.continue();
+      };
+    });
+    return { records, matching: filtered ? matching : total, total };
+  }, organizationId);
+}
+
+export function updateContactArchive(targets, organizationId, archivedAt, actor) {
+  return transaction("readwrite", async (contacts, workspace) => {
+    const state = await requestResult(workspace.get("state"));
+    const original = await Promise.all(targets.map(({ id }) => requestResult(contacts.get(id))));
+    const recordsByPhone = new Map(await Promise.all([...new Set(original.filter(Boolean).map(record => record.phone))]
+      .map(async phone => [phone, await requestResult(contacts.index("phone").getAll(phone))])));
+    const activePhones = new Set([...recordsByPhone]
+      .filter(([, records]) => records.some(record => !record.archivedAt)).map(([phone]) => phone));
+    const changed = [];
+    const successful = [];
+    const failed = [];
+    for (const [index, target] of targets.entries()) {
+      const record = original[index];
+      if (!record || record.archivedAt && target.archivedAt !== undefined && record.archivedAt !== target.archivedAt) {
+        failed.push(target.id);
+        continue;
+      }
+      if (!archivedAt && record.archivedAt && activePhones.has(record.phone)) {
+        failed.push(target.id);
+        continue;
+      }
+      const next = archiveRecord(record, archivedAt, actor);
+      if (!archivedAt) activePhones.add(record.phone);
+      if (next !== record) changed.push(next);
+      successful.push(target.id);
+    }
+    if (changed.length) {
+      const phones = new Set(changed.map(contact => contact.phone));
+      const previous = [...phones].flatMap(phone => recordsByPhone.get(phone));
+      const baseline = state.metadata ?? buildIndexes({ tags: state.tags, contacts: await requestResult(contacts.getAll()) }).metadata;
+      for (const record of changed) contacts.put(record);
+      const metadata = preserveTagIds(updateImportMetadata(baseline, state.tags, previous, changed), baseline);
+      workspace.put({ ...state, version: state.version + 1, metadata }, "state");
+    }
+    return { successful, failed };
   }, organizationId);
 }

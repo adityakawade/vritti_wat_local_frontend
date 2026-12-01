@@ -3,7 +3,8 @@ import { normalizePhone } from "../contacts/contactData.js";
 export const getCampaignAudiences = ({ tags, contacts }) => {
   const groups = new Map(tags.map((tag) => [tag, new Map()]));
   const individuals = [];
-  for (const { id, name, phone, consent, tags: contactTags } of contacts) {
+  for (const { id, name, phone, consent, tags: contactTags, archivedAt } of contacts) {
+    if (archivedAt) continue;
     if (consent !== "opted_in") continue;
     const number = normalizePhone(phone);
     if (!number) continue;
@@ -83,6 +84,7 @@ export function countAudienceMemberships(records, metadata, { groups, contacts }
   const ineligible = new Set();
   let memberships = 0;
   for (const contact of records) {
+    if (contact.archivedAt) continue;
     const phone = normalizePhone(contact.phone);
     const eligible = contact.consent === "opted_in" && phone;
     const matches = Number(selected.has(contact.id)) + Number(Boolean(optedIn && eligible)) +

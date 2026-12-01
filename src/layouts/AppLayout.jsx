@@ -12,7 +12,7 @@ import { inboxActor } from "../services/inboxModel.js";
 import { executeInboxMockSends } from "../services/inboxCampaignSync.js";
 import "./workspaceShell.css";
 
-const listingPaths = ["/contacts", "/templates", "/campaigns", "/inbox"];
+const listingPaths = ["/contacts", "/templates", "/campaigns", "/inbox", "/archive"];
 const sidebarKey = "sidebar-collapsed";
 
 function getPageTitle(pathname) {

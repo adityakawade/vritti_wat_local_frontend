@@ -28,6 +28,7 @@ export function ContactListActions({ filters, onFilter, campaignTag, onBulk, sel
       {close => <>
         <button type="button" className={command} onClick={() => { close(); onBulk("assign"); }}>Assign tags</button>
         <button type="button" className={command} onClick={() => { close(); onBulk("remove"); }}>Remove tags</button>
+        <button type="button" className={command} onClick={() => { close(); onBulk("archive"); }}>Archive selected contacts</button>
         <button type="button" className={command} onClick={() => { close(); onExport("selected"); }}>Export selected contacts</button>
       </>}
     </ContactPopover>

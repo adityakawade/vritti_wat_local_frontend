@@ -51,6 +51,7 @@ export function measureSegments(records, metadata, segments) {
     return { id: segment.id, count: 0, duplicates: 0, ...(segment.capture && { contactIds: [] }) };
   });
   for (const record of records) {
+    if (record.archivedAt) continue;
     const matches = new Set();
     const match = index => {
       if (matches.has(index)) results[index].duplicates++;

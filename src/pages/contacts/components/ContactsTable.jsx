@@ -20,7 +20,7 @@ export function Checkbox({ label, mixed, ...props }) {
     className="size-3.5 cursor-pointer align-middle accent-teal-700 dark:accent-teal-300" />;
 }
 
-function ContactTags({ tags, name }) {
+export function ContactTags({ tags, name }) {
   if (!tags.length) return <span className="text-muted">—</span>;
   return <div className="flex min-w-0 items-center gap-1">
     {tags.slice(0, 2).map(tag => <span key={tag} title={tag} className="min-w-0 truncate rounded border border-slate-700 bg-field px-1.5 py-0.5 text-muted">{tag}</span>)}
@@ -31,7 +31,7 @@ function ContactTags({ tags, name }) {
   </div>;
 }
 
-function ContactRow({ contact, selected, onSelect, onEdit, onExport, onCopy }) {
+function ContactRow({ contact, selected, onSelect, onEdit, onExport, onCopy, onArchive }) {
   const name = contact.name || "Unnamed contact";
   const consent = Object.hasOwn(consentLabels, contact.consent) ? contact.consent : "unknown";
   return <tr aria-selected={selected} className={selected ? "bg-field" : "hover:bg-slate-50 dark:hover:bg-slate-800/50"}>
@@ -47,13 +47,14 @@ function ContactRow({ contact, selected, onSelect, onEdit, onExport, onCopy }) {
           <button type="button" className={command} onClick={() => { close(); onEdit(contact); }}>Edit contact</button>
           <button type="button" className={command} onClick={() => { close(); onCopy(contact.phone); }}>Copy phone number</button>
           <button type="button" className={command} onClick={() => { close(); onExport([contact]); }}>Export contact</button>
+          <button type="button" className={command} onClick={() => { close(); onArchive(contact); }}>Archive contact</button>
         </>}
       </ContactPopover>
     </td>
   </tr>;
 }
 
-export default function ContactsTable({ page, size, selected, onSelect, onPageSelect, onEdit, onExport, onCopy, onPage, onSize, scroll, filteredActive, empty, loading, error, onRetry }) {
+export default function ContactsTable({ page, size, selected, onSelect, onPageSelect, onEdit, onExport, onCopy, onArchive, onPage, onSize, scroll, filteredActive, empty, loading, error, onRetry }) {
   const selectedCount = page.records.reduce((sum, contact) => sum + Number(selected.has(contact.id)), 0);
   const allSelected = selectedCount > 0 && selectedCount === page.records.length;
   return <div className="flex min-h-0 flex-1 flex-col panel-surface">
@@ -69,7 +70,7 @@ export default function ContactsTable({ page, size, selected, onSelect, onPageSe
           </tr>
         </thead>
         <tbody>{page.records.map(contact => <ContactRow key={contact.id} contact={contact} selected={selected.has(contact.id)}
-          onSelect={() => onSelect(contact.id)} onEdit={onEdit} onExport={onExport} onCopy={onCopy} />)}</tbody>
+          onSelect={() => onSelect(contact.id)} onEdit={onEdit} onExport={onExport} onCopy={onCopy} onArchive={onArchive} />)}</tbody>
       </table>
       {!page.records.length && <p role={error ? "alert" : "status"} className="empty-message">
         {empty} {error && <button type="button" className="text-primary underline" onClick={onRetry}>Retry</button>}
