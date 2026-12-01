@@ -124,11 +124,11 @@
 }
 
 @utility listing-toolbar {
-  @apply grid min-w-0 shrink-0 grid-cols-1 items-center gap-1.5 @4xl:grid-cols-[minmax(16rem,1fr)_auto];
+  @apply flex min-w-0 shrink-0 flex-wrap items-center gap-1.5;
 }
 
 @utility listing-controls {
-  @apply flex min-w-0 flex-wrap items-center gap-1.5 @4xl:justify-end;
+  @apply flex min-w-0 flex-1 flex-wrap items-center gap-1.5;
 }
 
 @utility listing-meta {

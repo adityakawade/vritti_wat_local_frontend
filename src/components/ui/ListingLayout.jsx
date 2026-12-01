@@ -14,7 +14,7 @@ export function ListingHeading({ title, action }) {
 export function ListingToolbar({ search, children, formRef, onSubmit }) {
   const Root = onSubmit ? "form" : "div";
   return <Root className="listing-toolbar" ref={formRef} onSubmit={onSubmit} noValidate={onSubmit ? true : undefined}>
-    <div className="min-w-0">{search}</div>
+    {search}
     {children && <div className="listing-controls">{children}</div>}
   </Root>;
 }

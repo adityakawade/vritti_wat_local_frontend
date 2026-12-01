@@ -50,7 +50,7 @@ function CompactSelect({ label, value, onChange, options, empty }) {
 
 function Filters({ formRef, pending, onChange: change, onSubmit, onClear, onResetDate }) {
   return <ListingToolbar formRef={formRef} onSubmit={event => { event.preventDefault(); onSubmit(); }}
-    search={<SearchInput label="Search templates" placeholder="Name, language or category"
+    search={<SearchInput className="w-full shrink-0 sm:w-76" label="Search templates" placeholder="Name, language or category"
       value={pending.query} onChange={value => change('query', value)} onKeyDown={event => {
         if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); onSubmit(); }
       }} />}>

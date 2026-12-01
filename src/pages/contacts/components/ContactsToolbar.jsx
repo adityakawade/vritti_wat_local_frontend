@@ -53,7 +53,7 @@ export default function ContactsToolbar({ tags, filters, onFilter, search, onSea
   const filterCount = activeFilters(filters).length + Number(filters.tags.length > 0);
   const set = (key, value) => onFilter({ ...filters, [key]: value });
   return <ListingToolbar
-    search={<SearchInput label="Search contacts" placeholder="Search by name or phone" value={search} onChange={onSearch} />}>
+    search={<SearchInput className="w-full shrink-0 sm:w-76" label="Search contacts" placeholder="Search by name or phone" value={search} onChange={onSearch} />}>
     <TagSelector tags={tags} value={filters.tags} onChange={value => onFilter({ ...filters, tags: value, tagged: value.length && filters.tagged === "untagged" ? "" : filters.tagged })} label="Filter by tags" chips={false} onOpen={onOpenFilters}>
       <fieldset className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
         <legend className="mb-1 font-semibold">Match selected tags</legend>
