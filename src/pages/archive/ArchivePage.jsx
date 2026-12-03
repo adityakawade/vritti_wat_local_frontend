@@ -8,12 +8,14 @@ import { compactButton, compactPrimary, menuCommand } from "../../components/ui/
 import { archiveFeedback, archiveMatches, archiveOrder } from "../../services/archiveModel.js";
 import { archivedContactPage } from "../../services/archiveRepository.js";
 import { campaignsForOrganization } from "../../services/demoCampaigns.js";
+import { archivedTemplatesForOrganization, loadTemplates, templateCatalogEvent, toDetail } from "../../services/demoTemplates.js";
+import { Badge } from "../templates/templateUi.jsx";
 import usePersistedCampaigns from "../../services/usePersistedCampaigns.js";
 import CampaignStatus from "../campaigns/components/CampaignStatus.jsx";
 import { Checkbox, ContactTags } from "../contacts/components/ContactsTable.jsx";
 import ArchiveConfirmation from "./ArchiveConfirmation.jsx";
 
-const categories = ["Campaigns", "Contacts"];
+const categories = ["Campaigns", "Contacts", "Templates"];
 const archiveSorts = [[false, "Recently archived"], [true, "Oldest archived"]];
 const initial = { query: "", page: 1, size: 25, oldest: false, selectedOnly: false, selection: new Map() };
 const empty = { records: [], matching: 0, total: 0 };
@@ -30,12 +32,22 @@ function ArchiveWorkspace({ settings }) {
   const [selecting, setSelecting] = useState(false);
   const campaigns = usePersistedCampaigns();
   const archivedCampaigns = useMemo(() => campaignsForOrganization(campaigns ?? [], settings.organizationId)
-    .filter(campaign => campaign.archivedAt), [campaigns, settings.organizationId]);
+    .filter(campaign => campaign.archivedAt && !campaign.deletedAt), [campaigns, settings.organizationId]);
+  const [templates, setTemplates] = useState(loadTemplates);
+  const archivedTemplates = useMemo(() => archivedTemplatesForOrganization(templates, settings.organizationId), [templates, settings.organizationId]);
+  useEffect(() => {
+    const refresh = () => setTemplates(loadTemplates());
+    window.addEventListener(templateCatalogEvent, refresh);
+    window.addEventListener("storage", refresh);
+    return () => { window.removeEventListener(templateCatalogEvent, refresh); window.removeEventListener("storage", refresh); };
+  }, []);
   const view = views[category] ?? initial;
   const { query, size, page, oldest, selection, selectedOnly } = view;
   const selectedIds = selectedOnly ? selection : null;
   const activeQuery = selectedOnly ? "" : query;
   const isContacts = category === "Contacts";
+  const isTemplates = category === "Templates";
+  const catalog = isTemplates ? archivedTemplates : archivedCampaigns;
   const key = useMemo(() => ({ activeQuery, size, page, oldest, revision, selectedIds }), [activeQuery, size, page, oldest, revision, selectedIds]);
 
   useEffect(() => {
@@ -54,15 +66,15 @@ function ArchiveWorkspace({ settings }) {
     return () => controller.abort();
   }, [settings.organizationId, isContacts, key, activeQuery, size, page, oldest, selectedIds]);
 
-  const matchingCampaigns = useMemo(() => archivedCampaigns.filter(item => (!selectedIds || selectedIds.has(item.id)) && archiveMatches(item, activeQuery))
-    .sort(oldest ? (a, b) => archiveOrder(b, a) : archiveOrder), [archivedCampaigns, oldest, activeQuery, selectedIds]);
-  const campaignPage = Math.min(page, Math.max(1, Math.ceil(matchingCampaigns.length / size)));
+  const matchingCatalog = useMemo(() => catalog.filter(item => (!selectedIds || selectedIds.has(item.id)) && archiveMatches(item, activeQuery))
+    .sort(oldest ? (a, b) => archiveOrder(b, a) : archiveOrder), [catalog, oldest, activeQuery, selectedIds]);
+  const campaignPage = Math.min(page, Math.max(1, Math.ceil(matchingCatalog.length / size)));
   const contactResult = response?.key === key ? response.result : null;
-  const error = isContacts ? response?.key === key && response.error : campaigns === null;
+  const error = isContacts ? response?.key === key && response.error : !isTemplates && campaigns === null;
   const loading = isContacts && !error && !contactResult;
   const { records, matching, total } = isContacts ? contactResult ?? empty : {
-    records: matchingCampaigns.slice((campaignPage - 1) * size, campaignPage * size),
-    matching: matchingCampaigns.length, total: archivedCampaigns.length,
+    records: matchingCatalog.slice((campaignPage - 1) * size, campaignPage * size),
+    matching: matchingCatalog.length, total: catalog.length,
   };
   const pages = Math.max(1, Math.ceil(matching / size));
   const currentPage = Math.min(page, pages);
@@ -82,7 +94,7 @@ function ArchiveWorkspace({ settings }) {
   async function selectAll() {
     setSelecting(true);
     try {
-      const targets = isContacts ? (await archivedContactPage(settings.organizationId, { query, selection: true })).records : matchingCampaigns;
+      const targets = isContacts ? (await archivedContactPage(settings.organizationId, { query, selection: true })).records : matchingCatalog;
       select(targets, true);
     } catch {
       setNotice("The matching records could not be selected. Try again.");
@@ -90,22 +102,22 @@ function ArchiveWorkspace({ settings }) {
       setSelecting(false);
     }
   }
-  function confirm(targets) {
-    setConfirmation({ category, targets });
+  function confirm(targets, deleting = false) {
+    setConfirmation({ category, targets, deleting });
   }
   function restored(result) {
     const next = new Map(selection);
     for (const id of result.successful) next.delete(id);
     change({ selection: next, page: 1, selectedOnly: selectedOnly && next.size > 0 }, confirmation.category);
     setConfirmation(null);
-    setNotice(archiveFeedback(result, true));
+    setNotice(archiveFeedback(result, true, confirmation.deleting));
     setRevision(value => value + 1);
   }
 
-  return <ListingPage>
+  return <ListingPage scrollable={false} className="list-workspace">
     <ListingHeading title="Archive" />
     <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-      <SearchInput label={`Search archived ${category.toLowerCase()}`} placeholder={isContacts ? "Search by name or phone" : "Search campaign name"}
+      <SearchInput label={`Search archived ${category.toLowerCase()}`} placeholder={isContacts ? "Search by name or phone" : isTemplates ? "Search template name" : "Search campaign name"}
         className="w-full shrink-0 sm:w-76" value={query} onChange={value => change({ query: value, page: 1, selectedOnly: false })} />
       <Popover title="Archive order" label={oldest ? "Oldest archived" : "Recently archived"}>
         {close => <div role="group" aria-label="Archive sort order">
@@ -118,12 +130,15 @@ function ArchiveWorkspace({ settings }) {
         <button type="button" className={compactButton} disabled={selectedOnly || loading || selecting || !matching} onClick={selectAll}>Select all {matching ? matching.toLocaleString() : ""}</button>
         <button type="button" className={compactPrimary} disabled={selecting || loading || error || !selection.size}
           onClick={() => confirm([...selection.values()])}><RotateCcw size={14} aria-hidden="true" />Restore selected ({selection.size.toLocaleString()})</button>
+        {!isContacts && <button type="button" className={compactButton + " text-red-700 dark:text-red-300"}
+          disabled={selecting || loading || error || !selection.size}
+          onClick={() => confirm([...selection.values()], true)}>Delete selected ({selection.size.toLocaleString()})</button>}
       </div>
     </div>
     <ListingMeta count={loading || error ? null : matching.toLocaleString() + " matching"}>
       <div role="group" aria-label="Archive categories" className="flex shrink-0 flex-wrap gap-0.5">
         {categories.map(label => {
-          const count = label === "Contacts" ? contactCount : campaigns === null ? null : archivedCampaigns.length;
+          const count = label === "Contacts" ? contactCount : label === "Templates" ? archivedTemplates.length : campaigns === null ? null : archivedCampaigns.length;
           return <button key={label} type="button" aria-pressed={category === label} disabled={selecting}
             className="view-tab"
             onClick={() => { setCategory(label); setNotice(""); }}>
@@ -145,27 +160,32 @@ function ArchiveWorkspace({ settings }) {
     <div className="listing-panel">
       <div role="region" aria-label={`Archived ${category.toLowerCase()}`} aria-busy={loading} tabIndex={0}
         className="listing-results">
-        <table className={`data-table table-fixed ${isContacts ? "min-w-175" : "min-w-144"}`}>
+        <table className={`data-table table-fixed ${isContacts || isTemplates ? "min-w-175" : "min-w-144"}`}>
           <thead className="sticky top-0 z-10 bg-field">
             <tr><th scope="col" className="w-9"><Checkbox label="Select all records on this page" checked={allOnPage}
               mixed={visibleSelection > 0 && !allOnPage} disabled={!records.length || selecting} onChange={() => select(records, !allOnPage)} /></th>
-              <th scope="col">Name</th><th scope="col" className="w-36">{isContacts ? "Phone" : "Status"}</th>
+              <th scope="col">Name</th>{isTemplates && <th scope="col" className="w-30">Category</th>}<th scope="col" className="w-36">{isContacts ? "Phone" : "Status"}</th>
               {isContacts && <th scope="col" className="w-36">Tags</th>}
-              <th scope="col" className="w-42">Archived</th><th scope="col" className="w-24">Actions</th></tr>
+              <th scope="col" className="w-42">Archived</th><th scope="col" className={isContacts ? "w-24" : "w-40"}>Actions</th></tr>
           </thead>
           <tbody>{records.map(record => {
-            const name = record.name || (isContacts ? "Unnamed contact" : "Untitled campaign");
+            const name = record.name || (isContacts ? "Unnamed contact" : isTemplates ? "Unnamed template" : "Untitled campaign");
             return <tr key={record.id} aria-selected={selection.has(record.id)} className={selection.has(record.id) ? "bg-field" : undefined}>
               <td><Checkbox label={`Select ${name}`} disabled={selecting} checked={selection.has(record.id)} onChange={event => select([record], event.target.checked)} /></td>
               <th scope="row" title={name} className="truncate font-semibold">{isContacts ? name :
-                <Link className="text-primary hover:underline" to={`/campaigns/${encodeURIComponent(record.id)}`}>{name}</Link>}</th>
-              <td>{isContacts ? <span title={record.phone} className="block truncate tabular-nums">{record.phone}</span> : <CampaignStatus status={record.status} />}</td>
+                <Link className="text-primary hover:underline" to={isTemplates ? `/templates?preview=${encodeURIComponent(record.id)}` : `/campaigns/${encodeURIComponent(record.id)}`}>{name}</Link>}</th>
+              {isTemplates && <td className="truncate" title={record.category}>{record.category}</td>}
+              <td>{isContacts ? <span title={record.phone} className="block truncate tabular-nums">{record.phone}</span> : isTemplates ? <Badge status={toDetail(record).status} /> : <CampaignStatus status={record.status} />}</td>
               {isContacts && <td><ContactTags tags={record.tags ?? []} name={name} /></td>}
               <td className="tabular-nums">{new Date(record.archivedAt).toLocaleString()}</td>
-              <td><button className={compactButton} type="button" disabled={selecting} onClick={() => confirm([idTarget(record)])}>Restore</button></td>
+              <td><div className="flex items-center gap-1">
+                <button className={compactButton} type="button" disabled={selecting} onClick={() => confirm([idTarget(record)])}>Restore</button>
+                {!isContacts && <button className={compactButton + " text-red-700 dark:text-red-300"} type="button" disabled={selecting}
+                  onClick={() => confirm([idTarget(record)], true)}>Delete</button>}
+              </div></td>
             </tr>;
           })}
-          {!records.length && <tr><td colSpan={isContacts ? 6 : 5}><div className="empty-message" role={error ? "alert" : "status"}>
+          {!records.length && <tr><td colSpan={isContacts || isTemplates ? 6 : 5}><div className="empty-message" role={error ? "alert" : "status"}>
           {error ? <>Archive data could not be loaded. <button type="button" className="text-primary underline"
             onClick={() => { if (isContacts) setRevision(value => value + 1); else window.dispatchEvent(new Event("vritti-campaign-catalog")); }}>Retry</button></>
             : loading ? "Loading archived contacts…" : !total ? `No archived ${category.toLowerCase()}.` : !matching ? "No archived records match your search."

@@ -467,7 +467,7 @@ function ContactsWorkspace({ action, routeKey, importedTag, linkedTagId, request
       </div>
     </ListingMeta>;
 
-  return <ListingPage>
+  return <ListingPage scrollable={false} className="list-workspace">
     <ListingHeading title={tab === "Segments" ? "Segments" : "Contacts"} action={addAction} />
     {tab === "Contacts" && <ContactsToolbar tags={tags} filters={filters} onFilter={changeFilters} search={search}
       onSearch={value => { if (!value.trim()) setDebouncedQuery(""); setSearch(value); resetPage(); }} sort={sort} onSort={value => { setSort(value); resetPage(); }}

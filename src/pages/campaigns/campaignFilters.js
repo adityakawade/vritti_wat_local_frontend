@@ -1,5 +1,6 @@
-﻿import { campaignTemplates } from "../../mocks/campaigns.js";
+import { campaignTemplates } from "../../mocks/campaigns.js";
 import { phoneMatches, phoneQuery, searchText, timestamp } from "../../services/searchValues.js";
+import { filterDateKey } from "../../components/ui/dateRange.js";
 import { campaignDisplay } from "./campaignDisplay.js";
 import { whatsAppAccountsForOrganization } from "../../services/demoSettings.js";
 
@@ -54,12 +55,17 @@ export function campaignListingRows(campaigns, catalog) {
   });
 }
 
-export function filterCampaignRows(rows, { query, status, templateIds }) {
+export function filterCampaignRows(rows, { query, status, templateIds, dateRange }) {
   const digits = phoneQuery(query);
-  return rows.filter(({ campaign, display, terms }) =>
-    (!templateIds.size || (campaign.templateId != null && templateIds.has(String(campaign.templateId)))) &&
-    (!status || campaign.status === status) &&
-    (!query || terms.some(term => term.includes(query)) || phoneMatches(display.number, digits)));
+  return rows.filter(({ campaign, display, terms }) => {
+    if (dateRange?.from || dateRange?.to) {
+      const day = filterDateKey(campaign.createdAt);
+      if (!day || (dateRange.from && day < dateRange.from) || (dateRange.to && day > dateRange.to)) return false;
+    }
+    return (!templateIds.size || (campaign.templateId != null && templateIds.has(String(campaign.templateId)))) &&
+      (!status || campaign.status === status) &&
+      (!query || terms.some(term => term.includes(query)) || phoneMatches(display.number, digits));
+  });
 }
 
 

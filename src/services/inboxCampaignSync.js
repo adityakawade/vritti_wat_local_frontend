@@ -1,3 +1,4 @@
+import { activeRecord } from "./archiveModel.js";
 import { campaignsForOrganization, loadCampaigns, saveCampaigns } from "./demoCampaigns.js";
 import { readAudienceSnapshot, writeAudienceSnapshot } from "./audienceSnapshots.js";
 import { appendInboxEvents, campaignImported, markCampaignImported } from "./inboxStore.js";
@@ -59,7 +60,7 @@ export function executeInboxMockSends(now = Date.now()) {
         await project(campaign, organizationId);
         continue;
       }
-      if (!campaign.templateSnapshot?.complete || campaign.resolveOnSchedule ||
+      if (!activeRecord(campaign) || !campaign.templateSnapshot?.complete || campaign.resolveOnSchedule ||
         !["queued", "scheduled"].includes(campaign.status)) continue;
       if (campaign.status === "scheduled" && !(Date.parse(campaign.scheduledAt) <= now)) continue;
       const recipients = await recipientsFor(campaign, organizationId);
@@ -75,7 +76,7 @@ export function executeInboxMockSends(now = Date.now()) {
       const reference = "outcomes:" + campaign.id;
       await writeAudienceSnapshot("campaigns", organizationId, reference, outcomes);
       const latest = loadCampaigns();
-      const active = campaignsForOrganization(latest, organizationId).find(item => item.id === campaign.id && item.status === campaign.status && !item.archivedAt);
+      const active = campaignsForOrganization(latest, organizationId).find(item => item.id === campaign.id && item.status === campaign.status && activeRecord(item));
       if (!active) continue;
       const { recipients: planned, ...rest } = active;
       void planned;

@@ -1,3 +1,4 @@
+import { moveMenuFocus } from "../../../components/ui/optionKeyboard.js";
 import { menuCommand, quietButton } from "../../../components/ui/controlStyles.js";
 import AgentAssignment from "./AgentAssignment.jsx";
 import PageNavigation from "../../../components/ui/PageNavigation.jsx";
@@ -19,7 +20,7 @@ const assignmentOptions = [
 
 function ConversationSort({ value, onChange, busy }) {
   return <div className="mr-2">
-      <Popover title="Sort conversations" align="end" maxWidth={224} disabled={busy}
+      <Popover title="Sort conversations" onKeyDown={moveMenuFocus} align="end" maxWidth={224} disabled={busy}
         className={quietButton + " min-h-7 gap-1 text-xs whitespace-nowrap hover:text-primary"}
         label={<><ArrowDownUp size={14} aria-hidden="true" />Sort</>}>
         {close => <div role="group" aria-label="Conversation sort order">

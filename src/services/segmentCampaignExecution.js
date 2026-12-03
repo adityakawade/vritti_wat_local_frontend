@@ -7,7 +7,7 @@ import { demoOrganizationId } from "./demoSettings.js";
 const pending = new Set();
 
 export function isDueSegmentCampaign(campaign, now) {
-  return campaign.status === "scheduled" && campaign.resolveOnSchedule && Date.parse(campaign.scheduledAt) <= now;
+  return !campaign.archivedAt && !campaign.deletedAt && campaign.status === "scheduled" && campaign.resolveOnSchedule && Date.parse(campaign.scheduledAt) <= now;
 }
 
 export function executeDueSegmentCampaigns(now = Date.now()) {

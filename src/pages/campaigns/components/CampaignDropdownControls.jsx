@@ -1,11 +1,13 @@
-﻿import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import DropdownChevron from "../../../components/ui/DropdownChevron.jsx";
 import { compactButton, quietButton } from "../../../components/ui/controlStyles.js";
 
 export function CampaignDropdownTrigger({ open, controls, children, ...props }) {
   return <button {...props} type="button" aria-controls={controls} aria-expanded={open}
+    data-dropdown-trigger=""
     className={compactButton + " min-w-0 w-full justify-between!"}>
     <span className="min-w-0 truncate">{children}</span>
-    <ChevronDown size={15} className="shrink-0" aria-hidden="true" />
+    <DropdownChevron size={15} />
   </button>;
 }
 

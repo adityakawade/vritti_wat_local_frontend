@@ -9,7 +9,8 @@ export function archiveRecord(record, archivedAt, archivedBy) {
   return active;
 }
 
-export const canArchiveCampaign = campaign => campaign.status === "completed";
+export const canArchiveCampaign = campaign => campaign.status === "completed" && !campaign.deletedAt;
+export const activeRecord = record => !record.archivedAt && !record.deletedAt;
 
 export function archiveMatches(record, query) {
   const term = searchText(query);
@@ -20,6 +21,21 @@ export function archiveOrder(a, b) {
   return b.archivedAt - a.archivedAt || String(b.id).localeCompare(String(a.id));
 }
 
-export function archiveFeedback(result, restore) {
-  return `${result.successful.length.toLocaleString()} ${restore ? "restored" : "archived"}.${result.failed.length ? ` ${result.failed.length.toLocaleString()} could not be ${restore ? "restored" : "archived"}.` : ""}`;
+export function archiveFeedback(result, restore, deleting = false) {
+  const verb = deleting ? "deleted" : restore ? "restored" : "archived";
+  return `${result.successful.length.toLocaleString()} ${verb}.${result.failed.length ? ` ${result.failed.length.toLocaleString()} could not be ${verb}.` : ""}`;
+}
+
+export function updateLifecycleBatch(records, targets, canChange, change) {
+  const pending = new Map(targets.map(target => [String(target.id), target]));
+  const successful = [];
+  const next = records.map(record => {
+    const id = String(record.id);
+    const target = pending.get(id);
+    if (!target || !canChange(record, target)) return record;
+    pending.delete(id);
+    successful.push(target.id);
+    return change(record);
+  });
+  return { next, successful, failed: [...pending.values()].map(({ id }) => id) };
 }

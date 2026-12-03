@@ -1,3 +1,4 @@
+import DateRangePicker from "../../../components/ui/DateRangePicker.jsx";
 import SearchInput from "../../../components/ui/SearchInput.jsx";
 import { ListingToolbar } from "../../../components/ui/ListingLayout.jsx";
 import { Filter } from "lucide-react";
@@ -75,11 +76,9 @@ export default function ContactsToolbar({ tags, filters, onFilter, search, onSea
         <label className="grid gap-1">Country code<select className={compactField} value={filters.country} onChange={event => set("country", event.target.value)}>
           <option value="">Any country code</option>{countries.map(value => <option key={value}>{value}</option>)}
         </select></label>
-        {hasDates && <fieldset className="grid min-w-0 grid-cols-2 gap-1">
-          <legend>Created date</legend>
-          <label className="grid min-w-0 gap-1">From<input type="date" value={filters.from} max={filters.to || undefined} onChange={event => set("from", event.target.value)} className={compactField + " w-full"} /></label>
-          <label className="grid min-w-0 gap-1">Through<input type="date" value={filters.to} min={filters.from || undefined} onChange={event => set("to", event.target.value)} className={compactField + " w-full"} /></label>
-        </fieldset>}
+        {hasDates && <DateRangePicker label="Contact creation date range" triggerLabel="Created date"
+          value={{ from: filters.from, to: filters.to }} allowOpenEnded
+          onChange={({ from, to }) => onFilter({ ...filters, from, to })} />}
         <div className="flex justify-between gap-2">
           <button type="button" className="text-primary underline" onClick={() => onFilter(defaultFilters)}>Clear all filters</button>
           <button type="button" className={compactButton} onClick={close}>Done</button>

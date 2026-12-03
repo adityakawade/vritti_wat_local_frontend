@@ -38,7 +38,17 @@ function InboxWorkspace({ settings, organizationId }) {
   const actor = useMemo(() => inboxActor(settings), [settings]);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [assignment, setAssignment] = useState("all");
+  const assignmentParam = searchParams.get("assignment");
+  const assignment = ["me", "unassigned"].includes(assignmentParam) ? assignmentParam : "all";
+  const activeOnly = searchParams.get("activity") === "active";
+  function setAssignment(value) {
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (value === "all") next.delete("assignment"); else next.set("assignment", value);
+      next.delete("activity");
+      return next;
+    });
+  }
   const [agent, setAgent] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [campaign, setCampaign] = useState("");
@@ -132,6 +142,7 @@ function InboxWorkspace({ settings, organizationId }) {
   const filterClock = status === "closing-soon" || sort === "expiring" ? now : 0;
   const visibleConversations = useMemo(() => authorized.filter(conversation => {
     const minutesLeft = status === "closing-soon" ? minutesRemaining(conversation.lastInboundAt, filterClock) : 0;
+    if (activeOnly && !["open", "pending"].includes(conversation.status)) return false;
     const matchesStatus = status === "closing-soon"
       ? conversation.status === "open" && minutesLeft > 0 && minutesLeft <= 180
       : status === "all" || conversation.status === status;
@@ -140,7 +151,7 @@ function InboxWorkspace({ settings, organizationId }) {
     const matchesSearch = !query || searchText(conversation.name).includes(query) || phoneMatches(conversation.phone, digits);
     const response = campaignReply(conversation, campaign);
     return matchesStatus && matchesAssignment && (!agent || memberId === agent) && matchesSearch && (!campaign || response) && (reply === "all" || reply === response);
-  }).sort(conversationOrder(sort, filterClock)), [authorized, filterClock, status, member, assignment, agent, query, digits, campaign, reply, sort]);
+  }).sort(conversationOrder(sort, filterClock)), [authorized, filterClock, activeOnly, status, member, assignment, agent, query, digits, campaign, reply, sort]);
   const selected = visibleConversations.find(({ id }) => id === selectedId) ?? visibleConversations[0];
   const threadId = selected?.id;
   const contactId = selected?.contactId;
@@ -203,6 +214,7 @@ function InboxWorkspace({ settings, organizationId }) {
     movePage(1);
     setSearchParams((previous) => {
       const params = new URLSearchParams(previous);
+      params.delete("activity");
       if (value === "all") params.delete("status");
       else params.set("status", value);
       return params;

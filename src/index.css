@@ -71,8 +71,33 @@
   scrollbar-color: var(--color-slate-500) transparent;
 }
 
+@utility dropdown-scroll {
+  @apply audience-scrollbar overflow-y-auto overscroll-contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  &::-webkit-scrollbar { width: 6px; }
+  &::-webkit-scrollbar-button { display: none; }
+  &::-webkit-scrollbar-thumb { background: var(--color-slate-500); border-radius: 9999px; }
+}
+
 @utility panel-surface {
   @apply rounded-lg border border-slate-700 bg-panel;
+}
+
+@utility dropdown-surface {
+  @apply panel-surface text-xs text-content shadow-lg;
+}
+
+@utility dropdown-option {
+  @apply rounded px-2 py-1.5 text-left;
+}
+
+@utility dropdown-selected {
+  @apply bg-field font-semibold text-primary;
+}
+
+.dropdown-option[aria-pressed="true"] {
+  @apply dropdown-selected;
 }
 
 @utility data-table {
@@ -170,7 +195,7 @@
   }
 }
 
-﻿.workspace-shell:has(> div > main > .list-workspace) {
+.workspace-shell:has(> div > main > .list-workspace) {
   block-size: 100dvh;
 }
 
@@ -206,4 +231,181 @@ main:has(> .list-workspace) {
 @utility listing-results {
   @apply min-h-0 flex-1 overflow-auto overscroll-contain focus-visible:-outline-offset-2;
   scrollbar-color: var(--color-slate-500) transparent;
+}
+
+/* Expanded state comes from the browser popover or the owning disclosure. */
+.dropdown-chevron {
+  transition: rotate 175ms ease;
+}
+
+[aria-expanded="true"] > .dropdown-chevron {
+  rotate: 180deg;
+}
+
+/* Keep the existing closed trigger for engines without customizable pickers. */
+@supports selector(select:open) {
+  select:not([multiple]):not([size]) {
+    appearance: none;
+    padding-inline-end: max(1.5em, 1.25rem);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%2364748b' stroke-width='1.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right .35em center;
+  }
+
+  select:not([multiple]):not([size]):open {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m2 8 4-4 4 4' fill='none' stroke='%2364748b' stroke-width='1.5'/%3E%3C/svg%3E");
+  }
+}
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) {
+    appearance: base-select;
+  }
+
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size]):open {
+    background-image: none;
+  }
+
+  select:not([multiple]):not([size]) {
+    padding-inline-end: .35em;
+    align-items: center;
+    gap: .375rem;
+  }
+
+  select:not([multiple]):not([size])::picker-icon {
+    content: "";
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+    align-self: center;
+    background-color: var(--color-muted);
+    clip-path: polygon(17% 33%, 50% 65%, 83% 33%, 92% 42%, 50% 83%, 8% 42%);
+    transition: rotate 175ms ease;
+  }
+
+  select:not([multiple]):not([size]):open::picker-icon {
+    rotate: 180deg;
+  }
+
+  select:not([multiple]):not([size])::picker(select) {
+    @apply dropdown-surface p-2;
+    margin-block: 4px;
+    max-inline-size: calc(100vw - 16px);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  select:not([multiple]):not([size]) option {
+    @apply dropdown-option;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  select:not([multiple]):not([size]) option:checked {
+    @apply dropdown-selected;
+  }
+
+  select:not([multiple]):not([size]) option:enabled:hover,
+  select:not([multiple]):not([size]) option:enabled:focus-visible {
+    @apply bg-field;
+  }
+
+  select:not([multiple]):not([size]) option:focus-visible {
+    outline: 1px solid var(--color-primary) !important;
+    outline-offset: -1px !important;
+  }
+
+  select:not([multiple]):not([size]) option::checkmark {
+    display: none;
+  }
+
+  :root[data-accessibility-motion="true"] select::picker-icon {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    select::picker-icon { transition: none; }
+  }
+}
+
+:root[data-accessibility-focus="true"] :focus-visible {
+  outline: 3px solid var(--color-primary) !important;
+  outline-offset: 2px;
+  --bordered-control-focus: color-mix(in srgb, var(--color-primary) 82%, var(--color-content));
+}
+
+:root[data-accessibility-contrast="true"] {
+  --color-page: #070e17;
+  --color-panel: #111d2a;
+  --color-field: #070e17;
+  --color-content: #fff;
+  --color-muted: #d7e3ed;
+  --color-slate-600: #a9bbc9;
+  --color-slate-700: #8b9dab;
+  --color-slate-800: #526577;
+  --color-primary: #5eead4;
+}
+
+:root[data-theme="light"][data-accessibility-contrast="true"] {
+  --color-page: #eef3f8;
+  --color-panel: #fff;
+  --color-field: #f4f7fb;
+  --color-content: #071023;
+  --color-muted: #273850;
+  --color-slate-600: #46566b;
+  --color-slate-700: #58677b;
+  --color-slate-800: #dbe4ed;
+  --color-primary: #075e54;
+}
+
+:root[data-accessibility-text="large"] { font-size: 112.5%; }
+:root[data-accessibility-text="extra-large"] { font-size: 125%; }
+.accessibility-settings button { white-space: normal; }
+
+:root[data-accessibility-motion="true"] *,
+:root[data-accessibility-motion="true"] *::before,
+:root[data-accessibility-motion="true"] *::after,
+:root[data-accessibility-motion="true"] *::backdrop {
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, *::backdrop {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Recolor the existing border on the search input or its outer shell. */
+.search-field:has(.search-field-input:focus),
+input[type="search"]:not(.search-field-input):focus,
+.search-entry:focus {
+  border-color: var(--color-primary);
+  outline: none !important;
+}
+
+.search-field-input:focus-visible,
+:root[data-accessibility-focus="true"] .search-field-input:focus-visible {
+  outline: none !important;
+}
+
+:root[data-accessibility-focus="true"] .search-field:has(.search-field-input:focus-visible),
+:root[data-accessibility-focus="true"] input[type="search"]:not(.search-field-input):focus-visible,
+:root[data-accessibility-focus="true"] .search-entry:focus-visible {
+  border-color: color-mix(in srgb, var(--color-primary) 82%, var(--color-content));
+  outline: none !important;
+}
+
+/* Reuse the bordered search focus treatment on bordered fields and dropdowns. */
+:is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="search"], [type="button"], [type="submit"], [type="reset"]), textarea, select, [data-dropdown-trigger])[class~="border"]:not([disabled], [readonly], [aria-invalid="true"]):focus {
+  border-color: var(--bordered-control-focus, var(--color-primary));
+  box-shadow: none;
+  outline: none !important;
 }

@@ -1,3 +1,4 @@
+import { moveOptionFocus } from "../../../components/ui/optionKeyboard.js";
 import { useMemo, useRef, useState } from "react";
 import Popover from "../../../components/ui/Popover.jsx";
 import PageNavigation from "../../../components/ui/PageNavigation.jsx";
@@ -39,24 +40,17 @@ export default function TemplateFilter({ options, selected, onChange }) {
     {(_, open) => <>
       <SearchInput label="Search template names" placeholder="Search templates" value={search} className="mb-2"
         onChange={value => { setSearch(value); goTo(1); }}
-        onKeyDown={event => {
-          if (event.key !== "ArrowDown") return;
-          event.preventDefault();
-          list.current?.querySelector("input")?.focus();
-        }} />
+        onKeyDown={event => moveOptionFocus(event, list.current, "input[type=checkbox]", { editor: event.currentTarget })} />
       {selected.size > 0 && <label className="mb-1 flex items-center gap-2 px-2 py-1">
         <input type="checkbox" checked={selectedOnly} onChange={event => { setSelectedOnly(event.target.checked); goTo(1); }} />
         Show selected only
       </label>}
-      <div ref={list} aria-label="Template options" className="audience-scrollbar max-h-44 overflow-y-auto overscroll-contain"
-        onKeyDown={event => {
-          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-          event.preventDefault();
-          const inputs = [...event.currentTarget.querySelectorAll("input")];
-          const index = inputs.indexOf(document.activeElement) + (event.key === "ArrowDown" ? 1 : -1);
-          inputs[index]?.focus();
-        }}>
-        {open && result.records.map(option => <label key={option.id} className="flex min-w-0 cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-field">
+      <div ref={list} aria-label="Template options" className="dropdown-scroll max-h-44"
+        onKeyDown={event => moveOptionFocus(event, event.currentTarget, "input[type=checkbox]", {
+          editor: event.currentTarget.closest("[popover]").querySelector("input[type=search]"), enter: true,
+        })}>
+        {open && result.records.map(option => <label key={option.id}
+          className={"dropdown-option flex min-w-0 cursor-pointer items-center gap-2 hover:bg-field " + (selected.has(option.id) ? "dropdown-selected" : "")}>
           <input type="checkbox" className="shrink-0 accent-teal-700 dark:accent-teal-300"
             checked={selected.has(option.id)} onChange={() => toggle(option.id)} />
           <span className="min-w-0">

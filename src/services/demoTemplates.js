@@ -1,4 +1,5 @@
-import { campaignTemplateUsage } from "./demoCampaigns.js";
+import { activeRecord, archiveRecord, updateLifecycleBatch } from "./archiveModel.js";
+import { campaignTemplateUsage, readPersistedCampaigns } from "./demoCampaigns.js";
 import { demoOrganizationId, loadSettings } from "./demoSettings.js";
 import { campaignTemplates } from "../mocks/campaigns.js";
 import { storeMedia } from "../pages/templates/headerMediaStore.js";
@@ -11,19 +12,22 @@ const legacyDemoAccounts = new Map(campaignTemplates.map(({ id, accountId }) => 
 
 const templateNameKey = ({ name, language }) => String(name ?? "").toLowerCase() + ":" + language;
 
-function readSavedTemplates() {
+function readSavedTemplates(strict = false) {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (saved === null) return { records: [] };
     if (Array.isArray(saved)) return { records: saved };
     if (Array.isArray(saved?.records)) return saved;
+    if (strict) throw Error("Invalid saved template catalog.");
   } catch {
+    if (strict) throw Error("Saved templates could not be read.");
     // Start with an empty catalog when browser storage is unavailable.
   }
   return { records: [] };
 }
 
-export function loadTemplates() {
-  return readSavedTemplates().records.map(record => {
+export function loadTemplates({ strict = false } = {}) {
+  return readSavedTemplates(strict).records.map(record => {
     const accountId = legacyDemoAccounts.get(record.id);
     return accountId != null && (record.accountId == null || record.accountId === "") &&
       (record.organizationId ?? demoOrganizationId) === demoOrganizationId ? { ...record, accountId } : record;
@@ -34,13 +38,82 @@ export function templatesForOrganization(templates, organizationId) {
   return templates.filter(template => template.organizationId == null || template.organizationId === organizationId);
 }
 
+export const activeTemplatesForOrganization = (templates, organizationId) =>
+  templatesForOrganization(templates, organizationId).filter(activeRecord);
+
+export function archivedTemplatesForOrganization(templates, organizationId) {
+  return templates.filter(template => (template.organizationId ?? demoOrganizationId) === organizationId &&
+    template.archivedAt && !template.deletedAt);
+}
+
+const historicalCampaignStates = new Set(["draft", "completed", "failed", "cancelled", "canceled"]);
+
+function templateDependencies(campaigns, organizationId) {
+  const scoped = new Map();
+  const shared = new Map();
+  for (const campaign of campaigns) {
+    const status = searchText(campaign.status);
+    if (!activeRecord(campaign) || historicalCampaignStates.has(status)) continue;
+    const local = (campaign.organizationId ?? demoOrganizationId) === organizationId;
+    for (const reference of [campaign.templateId, campaign.templateSnapshot?.id]) {
+      if (reference == null || reference === "") continue;
+      const id = String(reference);
+      if (local && !scoped.has(id)) scoped.set(id, { campaign, status });
+      if (!local && !shared.has(id)) shared.set(id, true);
+    }
+  }
+  return { scoped, shared };
+}
+
+export function changeTemplateLifecycle(targets, organizationId, mode, at = Date.now(), actor, onFailure) {
+  if (!organizationId) throw Error("Choose an organization before changing templates.");
+  const current = loadTemplates({ strict: true });
+  const candidates = mode === "restore" ? [] : readPersistedCampaigns();
+  if (!candidates) throw Error("Campaign dependencies could not be verified.");
+  const { scoped, shared } = templateDependencies(candidates, organizationId);
+  const reasons = new Map();
+  function canChange(record, target) {
+    let reason;
+    const id = String(record.id);
+    if ((record.organizationId ?? demoOrganizationId) !== organizationId) {
+      reason = record.organizationId == null ? "This legacy template belongs to the demo organization."
+        : "This template belongs to another organization.";
+    } else if (record.deletedAt) {
+      if (mode === "delete") return true;
+      reason = "This template has already been deleted.";
+    } else if (target.archivedAt !== undefined && (record.archivedAt ?? null) !== target.archivedAt) {
+      if (mode === "restore" && !record.archivedAt) return true;
+      reason = "This template changed after selection. Refresh and select it again.";
+    } else if (mode !== "restore") {
+      const blocker = scoped.get(id);
+      if (blocker) {
+        const name = blocker.campaign.name || "Untitled campaign";
+        reason = `Campaign "${name}" still references this template (status: ${blocker.status || "unknown"}).`;
+      } else if (record.organizationId == null && shared.has(id)) {
+        reason = "An active campaign in another organization references this legacy template.";
+      }
+    }
+    if (reason) reasons.set(id, `Template "${record.name || "Untitled template"}": ${reason}`);
+    return !reason;
+  }
+
+  const { next, successful, failed } = updateLifecycleBatch(current, targets, canChange,
+    record => mode === "delete" ? (record.deletedAt ? record : { ...record, deletedAt: at })
+      : archiveRecord(record, mode === "restore" ? null : at, actor));
+  if (next.some((record, index) => record !== current[index])) persist(next);
+  if (onFailure) for (const id of failed) {
+    onFailure(id, reasons.get(String(id)) ?? "The selected template no longer exists.");
+  }
+  return { successful, failed };
+}
+
 export const templateCatalogEvent = "vritti-template-catalog";
 
 export function refreshDemoApprovals(now = Date.now()) {
   const { records } = readSavedTemplates();
-  if (!records.some(item => item.status === "pending" && item.demoApprovalAt && item.demoApprovalAt <= now)) return false;
+  if (!records.some(item => activeRecord(item) && item.status === "pending" && item.demoApprovalAt && item.demoApprovalAt <= now)) return false;
   return saveTemplates(loadTemplates().map(item =>
-    item.status === "pending" && item.demoApprovalAt && item.demoApprovalAt <= now
+    activeRecord(item) && item.status === "pending" && item.demoApprovalAt && item.demoApprovalAt <= now
       ? { ...item, status: item.demoApprovalOutcome ?? "approved", updatedAt: new Date(now).toISOString(),
         rejectionReason: item.demoApprovalOutcome === "rejected" ? "The demo reviewer requested clearer message content." : undefined,
         demoApprovalAt: undefined, demoApprovalOutcome: undefined }
@@ -131,7 +204,7 @@ const activityKey = "campaign-platform-demo-template-activity";
 const uploaded = new WeakMap();
 const displayStatus = { approved: "Approved", draft: "Draft", pending: "Pending", rejected: "Rejected", disabled: "Disabled" };
 
-function toDetail(record) {
+export function toDetail(record) {
   const format = record.headerFormat ?? "none";
   return {
     ...record,
@@ -195,7 +268,8 @@ function checkName(records, name, language, excludeId) {
 }
 
 export function createTemplateService() {
-  const visible = records => templatesForOrganization(records, loadSettings().organizationId);
+  const visible = records => activeTemplatesForOrganization(records, loadSettings().organizationId);
+  const named = records => templatesForOrganization(records, loadSettings().organizationId).filter(record => !record.deletedAt);
   const list = async (params) => {
     const activity = readActivity();
     const favoriteIds = new Set((activity.favorites ?? []).map(String));
@@ -208,8 +282,9 @@ export function createTemplateService() {
     getTemplates: list,
     getRecentTemplates: (params) => list({ ...params, view: "recent", limit: 5 }),
     getFavoriteTemplates: (params) => list({ ...params, view: "favorites" }),
-    async getTemplateById(id) {
-      const template = visible(loadTemplates()).find(item => String(item.id) === String(id));
+    async getTemplateById(id, { historical = false } = {}) {
+      const records = loadTemplates();
+      const template = (historical ? templatesForOrganization(records, loadSettings().organizationId) : visible(records)).find(item => String(item.id) === String(id));
       if (!template) throw Error("This template is no longer available.");
       return toDetail(template);
     },
@@ -226,9 +301,7 @@ export function createTemplateService() {
       saveActivity({ ...activity, favorites: [...favorites] });
     },
     async deleteTemplate(ids) {
-      const records = loadTemplates();
-      const selected = new Set(visible(records).filter(({ id }) => ids.includes(id)));
-      persist(records.filter(record => !selected.has(record)));
+      return changeTemplateLifecycle(ids.map(id => ({ id })), loadSettings().organizationId, "delete");
     },
     async uploadHeader(file, onProgress) {
       const { organizationId } = loadSettings();
@@ -245,7 +318,7 @@ export function createTemplateService() {
       if (original && !canEdit(original)) throw Error("This template cannot be edited.");
       const { headerContent, bodySamples, languageCode, accountId } = draft;
       const numericAccountId = Number(accountId);
-      checkName(visible(records), draft.name, languageCode, current?.id);
+      checkName(named(records), draft.name, languageCode, current?.id);
       const now = new Date().toISOString();
       const record = {
         ...draft,
@@ -272,7 +345,7 @@ export function createTemplateService() {
       const current = latestRecord(visible(records), original);
       const copy = current.status === "approved";
       if (!copy && !canEdit(original)) throw Error("This template cannot be edited.");
-      if (copy) checkName(visible(records), name, current.language);
+      if (copy) checkName(named(records), name, current.language);
       const now = new Date().toISOString();
       const record = copy
         ? { ...current, id: crypto.randomUUID(), name, body, status: "draft", createdAt: now, updatedAt: now }

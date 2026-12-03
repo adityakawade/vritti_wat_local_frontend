@@ -1,3 +1,4 @@
+import { moveOptionFocus } from "../../../components/ui/optionKeyboard.js";
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
 import PageNavigation from "../../../components/ui/PageNavigation.jsx";
@@ -23,22 +24,18 @@ export default function TagSelector({ tags, value, onChange, label = "Tags", mul
       {(close, open) => <>
         <SearchInput label="Search tags" placeholder="Search tags" value={search}
           onChange={value => { setSearch(value); setPage(1); }} onKeyDown={event => {
-            if (event.key === "Enter") event.preventDefault();
-            if (event.key === "ArrowDown") {
-              event.preventDefault();
-              event.currentTarget.closest("[popover]").querySelector("[aria-label='Tag results'] input")?.focus();
-            }
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+            moveOptionFocus(event, event.currentTarget.closest("[popover]").querySelector("[aria-label='Tag results']"), "input[type=checkbox]", {
+              editor: event.currentTarget,
+            });
           }}
           className="mb-2" />
         {children}
-        <div aria-label="Tag results" className="audience-scrollbar max-h-44 overflow-y-auto overscroll-contain"
-          onKeyDown={event => {
-            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-            const inputs = [...event.currentTarget.querySelectorAll("input")];
-            inputs[inputs.indexOf(document.activeElement) + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
-            event.preventDefault();
-          }}>
-          {open && result.records.map(tag => <label key={tag} className="flex min-w-0 cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-field">
+        <div aria-label="Tag results" className="dropdown-scroll max-h-44"
+          onKeyDown={event => moveOptionFocus(event, event.currentTarget, "input[type=checkbox]", {
+            editor: event.currentTarget.closest("[popover]").querySelector("input[type=search]"), enter: true,
+          })}>
+          {open && result.records.map(tag => <label key={tag} className={"dropdown-option flex min-w-0 cursor-pointer items-center gap-2 hover:bg-field " + (keys.has(tag) ? "dropdown-selected" : "")}>
             <input type="checkbox" checked={keys.has(tag)} className="shrink-0 accent-teal-700 dark:accent-teal-300"
               onChange={() => { toggle(tag); if (!multiple) close(); }} />
             <span className="truncate" title={tag}>{tag}</span>

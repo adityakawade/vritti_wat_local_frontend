@@ -4,7 +4,7 @@ import { normalizePhone } from "../pages/contacts/contactData.js";
 import { inboxMessageTime } from "../mocks/inbox.js";
 import { appendInboxEvents, changeInboxThread, readInboxThread } from "./inboxStore.js";
 import { canAccessThread, inboxActor, minutesRemaining, threadIdentity, closedWindowMessage, isCustomerMessage, validInboundTimestamp } from "./inboxModel.js";
-import { loadTemplates, templatesForOrganization } from "./demoTemplates.js";
+import { loadTemplates, activeTemplatesForOrganization } from "./demoTemplates.js";
 import { availableSendingNumbers, whatsAppAccountsForOrganization, whatsAppAccountForTemplate } from "./demoSettings.js";
 import { messageTemplateSnapshot, requiredTemplateValues, resolveSentTemplate, verifyTemplateMedia } from "./inboxTemplates.js";
 import { readContactData, readInboxContact } from "../pages/contacts/contactStore.js";
@@ -53,7 +53,7 @@ export async function sendInboxReply(settings, thread, text, file) {
 
 export function inboxTemplateOptions(settings, thread) {
   const accounts = whatsAppAccountsForOrganization(settings);
-  return templatesForOrganization(loadTemplates(), settings.organizationId).filter(template => {
+  return activeTemplatesForOrganization(loadTemplates(), settings.organizationId).filter(template => {
     const account = whatsAppAccountForTemplate(template, accounts);
     return template.status === "approved" && account?.status === "Active" &&
       account.numbers.some(sender => sender.connection === "Connected" && String(sender.id) === String(thread.senderId));

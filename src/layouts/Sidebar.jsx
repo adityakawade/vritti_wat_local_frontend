@@ -1,4 +1,5 @@
 import { Megaphone, X } from "lucide-react";
+import { memo } from "react";
 import { NavLink } from "react-router-dom";
 import { navigation } from "../config/navigation.js";
 
@@ -31,4 +32,4 @@ const Sidebar = ({ onClose }) => (
   </div>
 );
 
-export default Sidebar;
+export default memo(Sidebar);

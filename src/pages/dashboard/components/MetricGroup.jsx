@@ -23,10 +23,10 @@ const MetricGroup = ({ title, Icon, metrics }) => (
       {metrics.map(({ icon, label, value, detail, to }) => {
         const MetricIcon = metricIcons[icon];
         return (
-          <div key={label} className="section-panel">
+          <div key={label} className={"section-panel" + (to ? " relative hover:border-primary" : "")}>
             <dt className="flex items-start justify-between gap-2 text-sm text-muted">
               {to ? (
-                <Link to={to} className="text-primary underline underline-offset-4">
+                <Link to={to} className="text-primary underline underline-offset-4 after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-primary">
                   {label}
                 </Link>
               ) : label}

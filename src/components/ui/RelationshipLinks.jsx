@@ -1,3 +1,4 @@
+import { moveOptionFocus } from "./optionKeyboard.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import PageNavigation from "./PageNavigation.jsx";
@@ -53,14 +54,7 @@ function RelationshipOptions({ items, label, empty, renderItem, children }) {
   }
 
   function moveFocus(event) {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const controls = [...list.current.querySelectorAll("a, button")];
-    const current = controls.indexOf(document.activeElement);
-    const next = current + (event.key === "ArrowDown" ? 1 : -1);
-    if (controls[next]) {
-      event.preventDefault();
-      controls[next].focus();
-    }
+    moveOptionFocus(event, list.current, "a, button", { editor: searchBox.current?.querySelector("input") });
   }
 
   return <>
@@ -70,7 +64,7 @@ function RelationshipOptions({ items, label, empty, renderItem, children }) {
     </div>
     {children}
     <ul ref={list} aria-label={label.replace("Search", "Matching")} onKeyDown={moveFocus}
-      className="audience-scrollbar max-h-40 divide-y divide-slate-700/60 overflow-y-auto overscroll-contain">
+      className="dropdown-scroll max-h-40">
       {filtered.slice((current - 1) * limit, current * limit).map(item => <li key={item.id}>{renderItem(item)}</li>)}
     </ul>
     {!filtered.length && <p role="status" className="px-2 py-1.5 text-muted">{empty}</p>}

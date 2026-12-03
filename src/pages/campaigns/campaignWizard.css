@@ -54,7 +54,10 @@ main:has(> [data-campaign-audience]) > h1 {
 
 .campaign-audience-options {
   block-size: calc(4 * var(--audience-option-height) + 2px);
+  overflow: hidden;
 }
+
+.campaign-audience-options :focus-visible { outline-offset: -2px; }
 
 .campaign-audience-pagination {
   min-block-size: 1.5rem;

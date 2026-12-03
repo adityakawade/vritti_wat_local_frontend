@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
-import { button } from "./controlStyles.js";
+import DropdownChevron from "./DropdownChevron.jsx";
+import { compactDropdownTrigger } from "./controlStyles.js";
+import { moveMenuFocus } from "./optionKeyboard.js";
 
-export default function Popover({ label, children, className = button + " flex h-8 items-center gap-1.5 px-2 py-1 text-xs", icon = true, title, onOpen, align = "start", maxWidth = 288, disabled = false, panelClassName = "panel-surface p-2", onKeyDown }) {
+export default function Popover({ label, children, className = compactDropdownTrigger, icon = true, title, onOpen, align = "start", maxWidth = 288, disabled = false, panelClassName, onKeyDown, popupType }) {
   const id = useId();
   const trigger = useRef(null);
   const popup = useRef(null);
@@ -34,19 +35,36 @@ export default function Popover({ label, children, className = button + " flex h
     panel.style.maxHeight = Math.max(0, (openBelow ? below : above) - 12) + "px";
     panel.style.top = openBelow ? rect.bottom + 4 + "px" : "auto";
     panel.style.bottom = openBelow ? "auto" : window.innerHeight - rect.top + 4 + "px";
-    panel.showPopover();
-    (panel.querySelector("[data-popover-focus], input, button, select") ?? panel).focus({ preventScroll: true });
+    panel.showPopover({ source: trigger.current });
+    const initialFocus = panel.querySelector("[data-popover-focus]:not(:disabled)")
+      ?? panel.querySelector("input:not(:disabled):not([type=hidden]), button:not(:disabled), select:not(:disabled)") ?? panel;
+    initialFocus.focus({ preventScroll: true });
   }
   function close() {
-    document.getElementById(id)?.hidePopover();
+    const panel = document.getElementById(id);
+    if (panel?.matches(":popover-open")) panel.hidePopover();
     document.getElementById(id + "-trigger")?.focus({ preventScroll: true });
   }
   return <>
-    <button id={id + "-trigger"} ref={trigger} type="button" disabled={disabled} aria-expanded={open} aria-controls={id} aria-label={title}
-      className={className} onClick={toggle}>{label}{icon && <ChevronDown size={13} aria-hidden="true" />}</button>
+    <button id={id + "-trigger"} ref={trigger} type="button" disabled={disabled} aria-expanded={open} aria-controls={id} popoverTarget={id} aria-label={title} aria-haspopup={popupType}
+      data-dropdown-trigger={icon ? "" : undefined}
+      className={className} onClick={event => { event.preventDefault(); toggle(); }}>{label}{icon && <DropdownChevron />}</button>
     <div id={id} ref={popup} popover="auto" tabIndex={-1} onToggle={event => setOpen(event.newState === "open")}
-      onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); } else onKeyDown?.(event); }}
-      className={`fixed inset-auto m-0 overflow-auto text-xs text-content shadow-lg ${panelClassName}`}>
+      onKeyDown={event => {
+        if (event.target.closest("[popover]") !== event.currentTarget || event.target.closest("select")) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        } else if (onKeyDown) {
+          onKeyDown(event);
+        } else if (event.target.matches("button.dropdown-option")) {
+          moveMenuFocus(event);
+        }
+      }}
+      className={panelClassName
+        ? `dropdown-surface fixed inset-auto m-0 overflow-auto ${panelClassName}`
+        : "dropdown-surface fixed inset-auto m-0 overflow-auto p-2"}>
       {children(close, open)}
     </div>
   </>;

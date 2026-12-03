@@ -2,18 +2,23 @@ import { useEffect, useState } from "react";
 import { Activity, MessageSquare, TriangleAlert } from "lucide-react";
 import { useOutletContext } from "react-router-dom";
 import { campaignsForOrganization, loadCampaigns } from "../../services/demoCampaigns.js";
-import { loadTemplates, templateCatalogEvent, templatesForOrganization } from "../../services/demoTemplates.js";
-import { whatsAppAccountsForOrganization } from "../../services/demoSettings.js";
+import { loadTemplates, templateCatalogEvent, activeTemplatesForOrganization } from "../../services/demoTemplates.js";
+import { loadSettings, whatsAppAccountsForOrganization } from "../../services/demoSettings.js";
+import { listInboxThreads } from "../../services/inboxStore.js";
+import { loadInbox } from "../../services/demoInbox.js";
+import { inboxActor, inboxEvent, summarizeThread, threadIdentity } from "../../services/inboxModel.js";
+import { normalizePhone } from "../contacts/contactData.js";
+import { dashboardInboxCounts } from "./dashboardInbox.js";
 import { localDateKey } from "../../services/searchValues.js";
 import CampaignActivity from "./components/CampaignActivity.jsx";
 import MetricGroup from "./components/MetricGroup.jsx";
 import RecentCampaigns from "./components/RecentCampaigns.jsx";
 
 const inboxMetrics = [
-  { icon: "messages", label: "Open Conversations", value: 0, to: "/inbox?status=open" },
-  { icon: "assigned", label: "Assigned to Me", value: 0 },
-  { icon: "inbox", label: "Unassigned", value: 0 },
-  { icon: "clock", label: "Windows Closing Soon", value: 0 },
+  { icon: "messages", label: "Open Conversations", to: "/inbox?status=open" },
+  { icon: "assigned", label: "Assigned to Me", to: "/inbox?assignment=me&activity=active" },
+  { icon: "inbox", label: "Unassigned", to: "/inbox?assignment=unassigned&activity=active" },
+  { icon: "clock", label: "Windows Closing Soon", to: "/inbox?status=closing-soon" },
 ];
 const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const DashboardPage = () => {
@@ -24,6 +29,41 @@ const DashboardPage = () => {
     window.addEventListener(templateCatalogEvent, refresh);
     return () => window.removeEventListener(templateCatalogEvent, refresh);
   }, []);
+  const { organizationId } = settings;
+  const [inbox, setInbox] = useState(null);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    let active = true;
+    let revision = 0;
+    async function refresh(event) {
+      if (event?.detail?.organizationId && event.detail.organizationId !== organizationId) return;
+      const current = ++revision;
+      try {
+        const stored = await listInboxThreads(organizationId);
+        const ids = new Set(stored.map(({ id }) => id));
+        const legacyMemberId = loadSettings().members?.find(member => member.status === "Active")?.id;
+        const legacy = loadInbox(organizationId).flatMap(thread => {
+          const phone = normalizePhone(thread.phone);
+          const id = phone && thread.senderId != null ? threadIdentity(phone, thread.senderId) : thread.id;
+          const assignedTo = thread.assignedTo === "me" ? legacyMemberId : thread.assignedTo;
+          return ids.has(id) ? [] : [summarizeThread({ ...thread, id, organizationId, assignedTo }, thread.messages ?? [])];
+        });
+        if (active && current === revision) setInbox({ organizationId, threads: [...stored, ...legacy] });
+      } catch {
+        if (active && current === revision) setInbox({ organizationId, error: true });
+      }
+    }
+    void refresh();
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    window.addEventListener(inboxEvent, refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener(inboxEvent, refresh);
+    };
+  }, [organizationId]);
+  const currentInbox = inbox?.organizationId === organizationId ? inbox : null;
+  const inboxTotals = currentInbox?.threads && dashboardInboxCounts(currentInbox.threads, organizationId, inboxActor(settings), now);
   const campaigns = campaignsForOrganization(loadCampaigns(), settings.organizationId);
   const today = localDateKey();
   const month = today.slice(0, 7);
@@ -32,11 +72,11 @@ const DashboardPage = () => {
     localDateKey(campaign.completedAt ?? campaign.createdAt ?? "").startsWith(period)
       ? total + (campaign.costInPaise ?? 0) : total, 0) / 100);
   const metrics = [
-    { icon: "campaign", label: "Queued Campaigns", value: campaigns.filter(({ status }) => status === "queued").length },
-    { icon: "calendar", label: "Scheduled", value: campaigns.filter(({ status }) => status === "scheduled").length },
-    { icon: "template", label: "Templates in Review", value: templatesForOrganization(templates, settings.organizationId).filter(({ status }) => status === "pending").length },
-    { icon: "receipt", label: "Spend Today", value: spend(today) },
-    { icon: "wallet", label: "Spend This Month", value: spend(month) },
+    { icon: "campaign", label: "Queued Campaigns", to: "/campaigns?status=queued", value: campaigns.filter(({ status }) => status === "queued").length },
+    { icon: "calendar", label: "Scheduled", to: "/campaigns?status=scheduled", value: campaigns.filter(({ status }) => status === "scheduled").length },
+    { icon: "template", label: "Templates in Review", to: "/templates?status=pending", value: activeTemplatesForOrganization(templates, settings.organizationId).filter(({ status }) => status === "pending").length },
+    { icon: "receipt", label: "Spend Today", value: spend(today), detail: "Demo campaign data" },
+    { icon: "wallet", label: "Spend This Month", value: spend(month), detail: "Demo campaign data" },
   ];
   const sendingNumbers = whatsAppAccountsForOrganization(settings).flatMap(({ numbers }) => numbers);
   const needsAttention = sendingNumbers.some(({ connection }) => connection !== "Connected");
@@ -55,7 +95,8 @@ const DashboardPage = () => {
       </div>
     </section>}
 
-    <MetricGroup title="Inbox Overview" Icon={MessageSquare} metrics={inboxMetrics} />
+    <MetricGroup title="Inbox Overview" Icon={MessageSquare} metrics={inboxMetrics.map((metric, index) => ({ ...metric, value: inboxTotals?.[index] ?? "—" }))} />
+    {currentInbox?.error && <p role="alert" className="text-sm text-muted">Inbox totals could not be loaded.</p>}
     <MetricGroup title="Activity & Spend" Icon={Activity} metrics={metrics} />
 
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">

@@ -2,7 +2,7 @@
 
 .workspace-shell {
   --sidebar-width: 16rem;
-  --shell-duration: 220ms;
+  --shell-duration: 280ms;
 }
 
 .workspace-shell[data-collapsed="true"] {
@@ -13,7 +13,7 @@
   .workspace-shell {
     display: grid;
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-    transition: grid-template-columns var(--shell-duration) ease-in-out;
+    transition: grid-template-columns var(--shell-duration) cubic-bezier(0.4, 0, 0.2, 1);
   }
 }
 
@@ -21,8 +21,20 @@
 .sidebar-brand { height: 2.25rem; padding-inline: 0.5625rem; }
 .sidebar-link { padding-inline: 0.75rem; }
 .sidebar-label { transition: opacity 150ms ease-out; }
+.sidebar-link { transition: background-color 150ms ease, color 150ms ease; }
+
+@media (min-width: 64rem) and (max-height: 27rem) {
+  .workspace-sidebar .sidebar-content {
+    @apply audience-scrollbar overflow-y-auto overscroll-contain;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+  }
+}
 
 @media (min-width: 64rem) {
+  .workspace-sidebar .sidebar-label {
+    transition: opacity 180ms ease-in-out;
+  }
   [data-collapsed="true"] .workspace-sidebar .sidebar-label {
     opacity: 0;
     pointer-events: none;
@@ -77,14 +89,14 @@ body:has(#workspace-drawer[open]) { overflow: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .workspace-shell, .sidebar-label, #workspace-drawer, #workspace-drawer::backdrop, .command-palette { transition: none; }
+  .workspace-shell, .workspace-sidebar .sidebar-label, .sidebar-link, #workspace-drawer, #workspace-drawer::backdrop, .command-palette { transition: none; }
 }
 
 .shell-control {
   @apply h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm hover:bg-slate-800;
 }
 .shell-menu {
-  @apply fixed inset-auto top-14 right-2 m-0 w-64 max-w-[calc(100vw-1rem)] rounded-lg border border-slate-600 bg-panel p-2 text-content shadow-lg;
+  @apply dropdown-surface dropdown-scroll fixed inset-auto top-14 right-2 m-0 w-64 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-4rem)] p-2;
 }
-.shell-menu-item { @apply flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-slate-800; }
+.shell-menu-item { @apply flex w-full items-center gap-2 dropdown-option hover:bg-field; }
 .shell-keycap { @apply rounded border border-slate-600 bg-field px-1.5 py-0.5 text-xs text-muted; }

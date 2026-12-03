@@ -1,3 +1,4 @@
+import { moveMenuFocus } from "../../../components/ui/optionKeyboard.js";
 import { ChevronLeft, Clock3, EllipsisVertical } from "lucide-react";
 
 import { compactField, menuCommand, quietButton } from "../../../components/ui/controlStyles.js";
@@ -29,7 +30,7 @@ const ConversationHeader = ({ conversation, minutesLeft, onUpdate, onBack, onDet
           <Clock3 size={12} aria-hidden="true" />{windowLabel}
         </span>
         <div className="shrink-0">
-          <Popover icon={false} title="Conversation actions" className={quietButton}
+          <Popover icon={false} title="Conversation actions" onKeyDown={moveMenuFocus} className={quietButton}
             label={<EllipsisVertical size={18} aria-hidden="true" />}>
             {close => <>
               <button type="button" className={menuCommand} onClick={() => { close(); onDetails(); }}>Contact Details</button>

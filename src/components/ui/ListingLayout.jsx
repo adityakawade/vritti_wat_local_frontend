@@ -2,7 +2,7 @@ import PageNavigation from "./PageNavigation.jsx";
 import { compactField } from "./controlStyles.js";
 
 export function ListingPage({ children, scrollable = true, className = "", ...props }) {
-  return <section {...props} className={`@container relative flex min-h-0 min-w-0 flex-col gap-2 ${scrollable ? "list-workspace" : ""} ${className}`}>
+  return <section {...props} className={`@container relative flex min-h-0 min-w-0 flex-col gap-2 ${scrollable ? "template-workspace" : ""} ${className}`}>
     {children}
   </section>;
 }

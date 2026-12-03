@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { workspaceActions } from "./workspaceActions.js";
 
-export default function CommandPalette({ id, dialog, onAction }) {
+export default function CommandPalette({ id, dialog, onAction, shortcuts }) {
   const title = useId();
   const list = useId();
   const [query, setQuery] = useState("");
@@ -51,14 +51,17 @@ export default function CommandPalette({ id, dialog, onAction }) {
         onChange={event => { setQuery(event.target.value); setSelected(0); }}
         className="mb-2 h-10 w-full rounded-md border border-slate-600 bg-field px-3 text-sm" />
       {!matches.length && <p role="status" className="px-2 py-3 text-sm text-muted">No matching commands.</p>}
-      <div id={list} role="listbox" aria-label="Actions" className="max-h-[50dvh] overflow-auto">
+      <div id={list} role="listbox" aria-label="Actions" className="dropdown-scroll max-h-[50dvh]">
         {matches.map((action, index) => <div key={action.key} id={`${list}-${action.key}`} role="option"
-          aria-selected={index === selected} aria-keyshortcuts={`Shift+${action.key}`}
+          aria-selected={index === selected} aria-keyshortcuts={shortcuts ? `Shift+${action.key}` : undefined}
           onMouseMove={() => setSelected(index)} onClick={() => choose(action)}
           className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm aria-selected:bg-teal-500/15 aria-selected:text-teal-200">
-          <action.icon size={17} aria-hidden="true" />
-          <span className="grow">{action.label}</span>
-          <kbd className="shell-keycap">Shift</kbd><kbd className="shell-keycap">{action.key}</kbd>
+          <action.icon size={17} className="shrink-0" aria-hidden="true" />
+          <span className="min-w-0 grow">{action.label}</span>
+          <span aria-hidden="true" title={shortcuts ? undefined : "Keyboard shortcuts are off in Accessibility settings"}
+            className={"ml-auto inline-flex shrink-0 items-center gap-1 text-xs text-muted" + (shortcuts ? "" : " opacity-60")}>
+            <kbd className="shell-keycap">Shift</kbd><span>+</span><kbd className="shell-keycap min-w-6 text-center">{action.key}</kbd>
+          </span>
         </div>)}
       </div>
     </div>

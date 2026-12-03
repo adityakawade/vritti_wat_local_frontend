@@ -6,6 +6,6 @@ export const navigation = [
   { label: "Campaigns", to: "/campaigns", icon: Megaphone },
   { label: "Templates", to: "/templates", icon: LayoutTemplate },
   { label: "Contacts", to: "/contacts", icon: Contact },
-  { label: "Settings", to: "/settings", icon: Settings },
   { label: "Archive", to: "/archive", icon: Archive },
+  { label: "Settings", to: "/settings", icon: Settings },
 ];

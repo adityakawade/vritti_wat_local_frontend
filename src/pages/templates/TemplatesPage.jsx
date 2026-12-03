@@ -1,20 +1,28 @@
 import SearchInput from "../../components/ui/SearchInput.jsx";
-import { ListingHeading, ListingMeta, ListingPage, ListingPagination, ListingToolbar } from "../../components/ui/ListingLayout.jsx";
-import RowActionMenu from "../../components/ui/RowActionMenu.jsx";
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import Popover from "../../components/ui/Popover.jsx";
+import { ListingHeading, ListingMeta, ListingPage, ListingToolbar } from "../../components/ui/ListingLayout.jsx";
+import FilterSelect from "../../components/ui/FilterSelect.jsx";
+import PageNavigation from "../../components/ui/PageNavigation.jsx";
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
+import DateRangePicker from "../../components/ui/DateRangePicker.jsx";
 import { CampaignFilter, CampaignUsage } from "./components/TemplateCampaigns.jsx";
 import { Badge } from "./templateUi.jsx";
+import ArchiveConfirmation from "../archive/ArchiveConfirmation.jsx";
+import { archiveFeedback } from "../../services/archiveModel.js";
+import { deleteArchivedRecords } from "../../services/archiveRepository.js";
 import { Modal } from "../../components/ui/Modal.jsx";
 import { border, button, compactField, compactPrimary, muted, primary, quietButton } from "../../components/ui/controlStyles.js";
-import { categories, eligible, languages, statuses } from './explorerFields.js';
+import { eligible, languages, statuses } from './explorerFields.js';
 import { SavedWhatsAppPreview } from './components/WhatsAppPreview.jsx';
 import TemplateBodyEditor from './components/TemplateBodyEditor.jsx';
 import { canEdit, createTemplateService, dateRanges, dateTypes } from '../../services/demoTemplates.js';
 import { localCalendarDate, timestamp } from '../../services/searchValues.js';
 
 const defaults = { query: '', category: '', language: '', status: '', dateType: 'updatedAt', range: 'any', from: '', to: '', campaignIds: [] };
+const categoryFilters = ['Marketing', 'Utility'];
+const restoreCategoryFilter = query => categoryFilters.includes(query.category) ? query : { ...query, category: '' };
+const extraDatePresets = dateRanges.filter(({ value }) => ["any", "yesterday", "14", "90", "week"].includes(value))
+  .map(({ value, label }) => [value, label]);
 const searchDelay = 300;
 const views = [['recent', 'Recent', 'clock'], ['all', 'All Templates', 'layers'], ['favorites', 'Favorites', 'star']];
 const columns = [32, 32, null, 100, 86, 94, 112, 144, 56];
@@ -41,77 +49,123 @@ function Icon({ name, filled = false }) {
 }
 
 function CompactSelect({ label, value, onChange, options, empty }) {
+  if (empty) return <FilterSelect label={label} value={value} onChange={onChange}
+    options={[{ value: "", label: empty }, ...options.map(option => typeof option === "string" ? { value: option, label: option } : option)]} />;
   return <select aria-label={label} className={field} value={value} onChange={event => onChange(event.target.value)}>
-    {empty && <option value="">{empty}</option>}
     {options.map(option => typeof option === 'string' ? <option key={option}>{option}</option>
       : <option key={option.value} value={option.value}>{option.label}</option>)}
   </select>;
 }
 
-function Filters({ formRef, pending, onChange: change, onSubmit, onClear, onResetDate }) {
+function Filters({ formRef, pending, onChange: change, onSubmit, onClear, onDate }) {
   return <ListingToolbar formRef={formRef} onSubmit={event => { event.preventDefault(); onSubmit(); }}
     search={<SearchInput className="w-full shrink-0 sm:w-76" label="Search templates" placeholder="Name, language or category"
       value={pending.query} onChange={value => change('query', value)} onKeyDown={event => {
         if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); onSubmit(); }
       }} />}>
-    <CompactSelect label="Category" empty="Category" options={categories} value={pending.category} onChange={value => change('category', value)} />
+    <CompactSelect label="Category" empty="Category" options={categoryFilters} value={pending.category} onChange={value => change('category', value)} />
     <CompactSelect label="Language" empty="Language" options={languages} value={pending.language} onChange={value => change('language', value)} />
     <CompactSelect label="Status" empty="Status" options={statuses} value={pending.status} onChange={value => change('status', value)} />
-    <Popover label={<><Icon name="calendar" />{pending.range !== 'any' || pending.dateType !== 'updatedAt' ? 'Date (1)' : 'Date'}</>}>
-      {close => <div className="grid gap-2">
-      <CompactSelect label="Date type" options={dateTypes} value={pending.dateType} onChange={value => change('dateType', value)} />
-      <CompactSelect label="Date range" options={dateRanges} value={pending.range} onChange={value => change('range', value)} />
-      {pending.range === 'custom' && <div className="grid gap-2">
-      <label className="flex items-center gap-1">From <input required type="date" className={field} max={pending.to || undefined}
-        value={pending.from} onChange={event => change('from', event.target.value)} /></label>
-      <label className="flex items-center gap-1">To <input required type="date" className={field} min={pending.from || undefined}
-        value={pending.to} onChange={event => change('to', event.target.value)} /></label>
-      </div>}
-      <div className="flex justify-between gap-2">
-        <button type="button" className="text-primary underline" onClick={onResetDate}>Reset date</button>
-        <button type="button" className={quiet} onClick={() => { if (formRef.current.reportValidity()) { onSubmit(); close(); } }}>Done</button>
-      </div>
-      </div>}
-    </Popover>
+    <DateRangePicker label="Template date range"
+      triggerLabel={pending.range !== 'any' || pending.dateType !== defaults.dateType ? 'Date (1)' : 'Date'} value={{
+      from: pending.range === 'custom' ? pending.from : '', to: pending.range === 'custom' ? pending.to : '', option: pending.dateType,
+      preset: ["any", "custom"].includes(pending.range) ? undefined : pending.range,
+    }} options={dateTypes} optionLabel="Date type" extraPresets={extraDatePresets}
+      resetValue={{ from: "", to: "", option: defaults.dateType }} onChange={onDate} />
     <CampaignFilter ids={pending.campaignIds ?? defaults.campaignIds} onChange={value => change('campaignIds', value)} />
-    <button type="button" className={quiet + ' px-1.5 text-xs whitespace-nowrap ' + teal} onClick={onClear}>Clear filters</button>
+    <button type="button" className={quiet + ' h-8 px-1.5 text-xs whitespace-nowrap ' + teal} onClick={onClear}>Clear filters</button>
   </ListingToolbar>;
 }
 
-function Checkbox({ label, checked, onChange, disabled }) {
-  return <input type="checkbox" aria-label={label} checked={checked} onChange={onChange} disabled={disabled} className="size-3.5 cursor-pointer align-middle accent-teal-700 dark:accent-teal-300" />;
+function Checkbox({ label, checked, onChange }) {
+  return <input type="checkbox" aria-label={label} checked={checked} onChange={onChange} className="size-3.5 cursor-pointer align-middle accent-teal-700 dark:accent-teal-300" />;
+}
+
+function Pagination({ result, query, load }) {
+  return <footer aria-label="Templates pagination" className="pagination-bar">
+    <span>Showing {result.total ? (result.page - 1) * query.limit + 1 : 0}–{Math.min(result.page * query.limit, result.total)}</span>
+    <div className="flex items-center gap-1">
+      <CompactSelect label="Templates per page" options={[10, 25, 50].map(value => ({ value, label: value + ' / page' }))}
+        value={query.limit} onChange={value => load({ ...query, limit: Number(value), page: 1 })} />
+      <PageNavigation page={result.page} pages={result.pages} onPage={page => load({ ...query, page })} />
+    </div>
+  </footer>;
 }
 
 function RowMenu({ item, actions }) {
+  const menuId = useId();
+  const trigger = useRef(null);
+  const popup = useRef(null);
+  const [open, setOpen] = useState(false);
   const commands = [
     ['Preview', () => actions.openDetail(item, 'preview')],
     ...(eligible(item) ? [['Use in Campaign', () => actions.use(item)]] : []),
     ...(canEdit(item) ? [['Edit', () => actions.openDetail(item, 'edit')]] : []),
     [eligible(item) ? 'Copy and edit' : 'Duplicate', () => actions.openDetail(item, 'duplicate')],
+    ['Archive', () => actions.archive([item.id])],
     ['Delete', () => actions.remove([item.id])],
   ];
-  return <RowActionMenu name={item.name} commands={commands} icon={<Icon name="more" />} />;
+  function toggleMenu() {
+    if (popup.current.matches(':popover-open')) { popup.current.hidePopover(); return; }
+    const bounds = trigger.current.getBoundingClientRect();
+    const menuHeight = 8 + commands.length * 28;
+    popup.current.style.left = Math.max(4, bounds.right - 144) + 'px';
+    popup.current.style.top = (bounds.bottom + menuHeight < window.innerHeight ? bounds.bottom : Math.max(4, bounds.top - menuHeight)) + 'px';
+    popup.current.showPopover({ source: trigger.current });
+    popup.current.querySelector('button').focus();
+  }
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = () => { if (popup.current?.matches(':popover-open')) popup.current.hidePopover(); };
+    const area = trigger.current.closest('[data-explorer-scroll]');
+    area.addEventListener('scroll', dismiss);
+    window.addEventListener('resize', dismiss);
+    return () => {
+      area.removeEventListener('scroll', dismiss);
+      window.removeEventListener('resize', dismiss);
+    };
+  }, [open]);
+  return <>
+    <button ref={trigger} className={quiet} aria-label={'Actions for ' + item.name} aria-expanded={open} aria-controls={menuId} popoverTarget={menuId} onClick={event => { event.preventDefault(); toggleMenu(); }}><Icon name="more" /></button>
+    <div id={menuId} ref={popup} popover="auto" onToggle={event => setOpen(event.newState === 'open')}
+      onKeyDown={event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          popup.current.hidePopover();
+          trigger.current.focus({ preventScroll: true });
+        } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+          event.preventDefault();
+          const items = [...popup.current.querySelectorAll('button:not(:disabled)')];
+          const index = items.indexOf(document.activeElement);
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+            : (index + items.length + (event.key === 'ArrowDown' ? 1 : -1)) % items.length;
+          items[next]?.focus();
+        }
+      }}
+      className="dropdown-surface fixed inset-auto m-0 w-36 overflow-auto p-1 text-left">
+      {commands.map(([label, run]) => <button key={label} className="block min-h-7 w-full rounded px-2 text-left hover:bg-field focus-visible:outline-2"
+        onClick={() => { popup.current.hidePopover(); trigger.current.focus({ preventScroll: true }); run(); }}>{label}</button>)}
+    </div>
+  </>;
 }
 
-function Table({ query, result, loading, error, selected, setSelected, actions, scroll }) {
-  const initial = !query;
-  const { view, dateType = defaults.dateType, limit = 25 } = query ?? {};
-  const dateLabel = dateTypes.find(type => type.value === dateType).label;
+function Table({ query, result, loading, selected, setSelected, actions, scroll }) {
+  const dateLabel = dateTypes.find(type => type.value === query.dateType).label;
   const cell = 'whitespace-nowrap text-left';
-  const empty = initial ? 'Search templates or select a view to get started.' : view === 'recent' ? 'No recently used templates match this view.' :
-    view === 'favorites' ? 'No favorites match this view. Star a template to save it here.' : 'No matching templates.';
-  const items = loading ? [] : result?.records ?? [];
-  const { page = 1, pages = 1, total = items.length } = result ?? {};
+  const empty = query.view === 'recent' ? 'No recently used templates match this view.' :
+    query.view === 'favorites' ? 'No favorites match this view. Star a template to save it here.' : 'No matching templates.';
+  const items = result?.records ?? [];
   const allSelected = items.length > 0 && items.every(item => selected.includes(item.id));
-  return <div className="listing-panel">
+  return <div className={'flex min-h-0 flex-col rounded-lg border bg-panel ' + border + (query.view === 'recent' ? '' : ' flex-1')}>
     <div ref={scroll} data-explorer-scroll tabIndex={0} role="region" aria-label="Template results" aria-busy={loading}
-      className="listing-results">
+      className={'min-h-0 overflow-auto overscroll-contain ' + (query.view === 'recent' ? '' : 'flex-1')}>
       <table className="data-table min-w-200 table-fixed">
         <colgroup>{columns.map((width, index) => <col key={index} style={width ? { width } : undefined} />)}</colgroup>
         <thead className="sticky top-0 z-10 bg-field">
           <tr>
             <th scope="col" className={'h-9 border-b text-center ' + border}>
-              <Checkbox label="Select all templates on this page" checked={allSelected} disabled={!items.length} onChange={() => {
+              <Checkbox label="Select all templates on this page" checked={!loading && allSelected} onChange={() => {
                 if (!loading) setSelected(allSelected ? [] : items.map(item => item.id));
               }} />
             </th>
@@ -135,34 +189,33 @@ function Table({ query, result, loading, error, selected, setSelected, actions, 
             <td className={cell}>{item.category}</td>
             <td className={cell}>{item.language}</td>
             <td className={cell}><Badge status={item.status} /></td>
-            <td className={cell + ' ' + muted}>{dateLabelFor(item[dateType])}</td>
+            <td className={cell + ' ' + muted}>{dateLabelFor(item[query.dateType])}</td>
             <td className={cell}><CampaignUsage id={item.id} usage={item.campaignUsage} query={query} /></td>
             <td className="h-10 text-center"><RowMenu item={item} actions={actions} /></td>
           </tr>)}
-          {!loading && !items.length && <tr><td colSpan={columns.length}>
-            <div className="empty-message" role={error ? "alert" : "status"}>
-              {error ? <>{error} <button type="button" className="text-primary underline" onClick={() => actions.load(query)}>Retry</button></> : initial ? <><strong className="block text-content">Find your template</strong>{empty}</> : empty}
-            </div>
-          </td></tr>}
         </tbody>
       </table>
       {loading && <p className="sr-only" role="status">Loading templates…</p>}
+      {!loading && items.length === 0 && <p className={'p-5 text-center text-sm ' + muted} role="status">{empty}</p>}
     </div>
-    <ListingPagination label="Templates" page={loading ? 1 : page} pages={loading ? 1 : pages}
-      from={initial || loading || error ? undefined : total ? (page - 1) * limit + 1 : 0} to={loading ? 0 : Math.min(page * limit, total)}
-      size={limit} sizes={view === 'recent' ? [5] : [10, 25, 50]} disabled={initial || loading || view === 'recent'}
-      onPage={next => actions.load({ ...query, page: next })} onSize={size => actions.load({ ...query, limit: size, page: 1 })} />
+    {!loading && result?.total > 0 && <Pagination result={result} query={query} load={actions.load} />}
   </div>;
 }
 
 export default function Explorer() {
+  const { settings } = useOutletContext();
+  const [archiveRequest, setArchiveRequest] = useState(null);
+  const lifecycleFailures = useRef(new Map());
   const [service] = useState(createTemplateService);
   const navigate = useNavigate();
   const { state } = useLocation();
   const [params] = useSearchParams();
   const previewId = params.get('preview');
-  const [toast, setToast] = useState(() => state?.notice ? { message: state.notice } : null);
-  const [pending, setPending] = useState(() => state?.templateQuery ?? defaults);
+  const dashboardPending = params.get('status') === 'pending';
+  const [toast, setToast] = useState(() => state?.notice ? { message: state.notice, tone: 'info', reasons: [] } : null);
+  const [pending, setPending] = useState(() => state?.templateQuery
+    ? restoreCategoryFilter(state.templateQuery)
+    : dashboardPending ? { ...defaults, status: "Pending" } : defaults);
   const [query, setQuery] = useState(null);
   const [request, setRequest] = useState({ loading: false, result: null, error: '' });
   const [selected, setSelected] = useState([]);
@@ -185,7 +238,7 @@ export default function Explorer() {
     return () => clearTimeout(timer);
   }, [toast]);
   useEffect(() => () => clearTimeout(searchTimer.current), []);
-  const notify = message => setToast({ message });
+  const notify = (message, tone = 'info', reasons = []) => setToast({ message, tone, reasons });
 
   async function load(next, preserveScroll = false) {
     const version = ++listVersion.current;
@@ -209,7 +262,7 @@ export default function Explorer() {
     }
   }
 
-  const restoreResults = useEffectEvent((savedQuery) => load(savedQuery));
+  const restoreResults = useEffectEvent(savedQuery => load(restoreCategoryFilter(savedQuery)));
   const refreshCatalog = useEffectEvent(() => {
     if (queryRef.current) void load(queryRef.current, true);
     if (detail?.record?.status === "Pending") void openDetail(detail.item, detail.mode);
@@ -221,10 +274,10 @@ export default function Explorer() {
   }, []);
   const savedQuery = state?.templateQuery;
   useEffect(() => {
-    if (!savedQuery) return;
-    const request = setTimeout(() => restoreResults(savedQuery), 0);
+    if (!savedQuery && !dashboardPending) return;
+    const request = setTimeout(() => restoreResults(savedQuery ?? { ...defaults, status: "Pending", view: "all", page: 1, limit: 25 }), 0);
     return () => clearTimeout(request);
-  }, [savedQuery]);
+  }, [savedQuery, dashboardPending]);
 
   function cancelSearch() {
     clearTimeout(searchTimer.current);
@@ -275,8 +328,9 @@ export default function Explorer() {
     if (queryRef.current) apply(defaults);
   }
 
-  function resetDate() {
-    const next = { ...pending, dateType: defaults.dateType, range: defaults.range, from: '', to: '' };
+  function changeDate({ from, to, option, preset }) {
+    const range = dateRanges.some(({ value }) => value === preset) ? preset : from && to ? 'custom' : 'any';
+    const next = { ...pending, dateType: option, range, from, to };
     setPending(next);
     apply(next);
   }
@@ -293,7 +347,7 @@ export default function Explorer() {
     const version = ++detailVersion.current;
     setDetail({ item, mode, loading: true });
     try {
-      const record = await service.getTemplateById(item.id);
+      const record = await service.getTemplateById(item.id, { historical: mode === 'preview' });
       if (version === detailVersion.current) setDetail({ item, mode, record });
     } catch (error) {
       if (version === detailVersion.current) setDetail({ item, mode, error: error.message });
@@ -331,19 +385,19 @@ export default function Explorer() {
     use(item) {
       navigate('/campaigns/new?template=' + encodeURIComponent(item.id));
     },
-    remove(ids) { setActionError(''); setConfirm({ ids }); },
+    archive(ids) { lifecycleFailures.current.clear(); setArchiveRequest({ ids, organizationId: settings.organizationId }); },
+    remove(ids) { lifecycleFailures.current.clear(); setActionError(''); setConfirm({ ids, organizationId: settings.organizationId }); },
   };
+
+  const recordLifecycleFailure = (id, reason) => lifecycleFailures.current.set(id, reason);
 
   async function confirmAction() {
     setBusy(true);
     setActionError('');
     try {
-      await service.deleteTemplate(confirm.ids);
-      if (detail && confirm.ids.includes(detail.item.id)) closeDetail();
+      const result = await deleteArchivedRecords("Templates", confirm.ids.map(id => ({ id, archivedAt: null })), settings, undefined, recordLifecycleFailure);
+      finishLifecycle(result, true);
       setConfirm(null);
-      notify(confirm.ids.length === 1 ? 'Template deleted.' : 'Templates deleted.');
-      const current = queryRef.current;
-      if (current) load(current, true);
     } catch (error) {
       setActionError(error.message);
     } finally {
@@ -355,23 +409,54 @@ export default function Explorer() {
     ...request.result,
     records: request.result.records.map(item => optimistic.has(item.id) ? { ...item, isFavorite: optimistic.get(item.id) } : item),
   };
+  function finishLifecycle(result, deleting) {
+    if (detail && result.successful.includes(detail.item.id)) closeDetail();
+    const tone = result.failed.length ? result.successful.length ? 'warning' : 'error' : 'success';
+    const reasons = [...new Set(result.failed.map(id => lifecycleFailures.current.get(id) ?? 'The selected template could not be updated.'))];
+    notify(archiveFeedback(result, false, deleting), tone, reasons);
+    const current = queryRef.current;
+    if (current) void load(current, true);
+    setSelected(result.failed);
+  }
   const count = query?.view === 'recent' ? 'Showing ' + (result?.records.length ?? 0) + ' recent templates' : (result?.total ?? 0) + ' templates';
-  const feedback = toast && <p role="status" className="rounded-lg bg-slate-900 px-3 py-2 text-sm text-white shadow-lg dark:bg-teal-200 dark:text-slate-950">{toast.message}</p>;
+  const toastStyles = {
+    info: "bg-slate-900 text-white dark:bg-teal-200 dark:text-slate-950",
+    success: "border border-emerald-700 bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
+    warning: "border border-amber-700 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+    error: "border border-red-700 bg-red-50 text-red-900 dark:bg-red-950 dark:text-red-200",
+  };
+  const feedback = toast && <div role={toast.tone === 'error' || toast.tone === 'warning' ? 'alert' : 'status'}
+    data-notification-tone={toast.tone}
+    className={`max-w-[min(28rem,calc(100vw-2rem))] rounded-lg px-3 py-2 text-sm shadow-lg ${toastStyles[toast.tone]}`}>
+    <p>{toast.message}</p>
+    {toast.reasons.length > 0 && <ul className="mt-1 max-h-32 list-disc overflow-y-auto pl-4 text-xs wrap-anywhere">
+      {toast.reasons.map(reason => <li key={reason}>{reason}</li>)}
+    </ul>}
+  </div>;
 
   return <ListingPage data-template-workspace>
     <ListingHeading title="Templates"
       action={<Link to="/templates/new" state={{ templateQuery: query }} className={compactPrimary}><Icon name="plus" />New Template</Link>} />
-    <Filters formRef={filterForm} pending={pending} onChange={changeFilter} onSubmit={submit} onClear={clear} onResetDate={resetDate} />
+    <Filters formRef={filterForm} pending={pending} onChange={changeFilter} onSubmit={submit} onClear={clear} onDate={changeDate} />
     <ListingMeta count={!request.loading && !request.error && result ? count : null}
-      actions={selected.length > 0 && <button className={quiet + ' px-2 text-red-700 dark:text-red-300'} onClick={() => actions.remove(selected)}>Delete {selected.length} selected</button>}>
+      actions={selected.length > 0 && <>
+        <button type="button" className={quiet + ' px-2'} onClick={() => actions.archive(selected)}>Archive {selected.length} selected</button>
+        <button type="button" className={quiet + ' px-2 text-red-700 dark:text-red-300'} onClick={() => actions.remove(selected)}>Delete {selected.length} selected</button>
+      </>}>
       <nav aria-label="Template views" className="flex flex-wrap items-center gap-0.5">
         {views.map(([view, label, icon]) => <button key={view} aria-pressed={query?.view === view}
           className="view-tab whitespace-nowrap"
           onClick={() => selectView(view)}><Icon name={icon} />{label}</button>)}
       </nav>
     </ListingMeta>
-    <Table query={query} result={result} loading={request.loading} error={request.error}
-      selected={selected} setSelected={setSelected} actions={actions} scroll={scroll} />
+    {!query && <div className="grid flex-1 content-center gap-1 px-4 text-center">
+      <p className="text-base font-semibold">Find your template</p>
+      <p className={'text-sm ' + muted}>Search templates or select a view to get started.</p>
+    </div>}
+    {request.error && <div role="alert" className="grid content-center justify-items-center gap-2 p-6 text-sm">
+      <p>{request.error}</p><button className={button} onClick={() => load(query)}>Retry</button>
+    </div>}
+    {query && !request.error && <Table query={query} result={result} loading={request.loading} selected={selected} setSelected={setSelected} actions={actions} scroll={scroll} />}
     {detail && <Modal title={detail.record?.name ?? detail.item.name} drawer fillDrawer onClose={closeDetail}
       headerStatus={detail.record && <Badge status={detail.record.status} />}
       headerDetails={detail.record && <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
@@ -379,7 +464,7 @@ export default function Explorer() {
         <div><dt className="sr-only">Language</dt><dd>{detail.record.language}</dd></div>
         <div className="flex gap-1"><dt>Updated</dt><dd>{dateLabelFor(detail.record.updatedAt)}</dd></div>
       </dl>}
-      footer={detail.record && <div className="grid gap-2">
+      footer={detail.record && !detail.record.archivedAt && !detail.record.deletedAt && <div className="grid gap-2">
         <div className="grid grid-cols-2 gap-2" role="group" aria-label="Template actions">
           {eligible(detail.record) && <button className={primary + ' col-span-2'} onClick={() => actions.use(detail.record)}>Use in Campaign</button>}
           {canEdit(detail.record) && <button className={button + ' col-span-2'} onClick={() => openDetail(detail.item, 'edit')}>
@@ -414,9 +499,13 @@ export default function Explorer() {
         {feedback}
       </div>}
     </Modal>}
-    {confirm && <Modal title="Delete templates?" onClose={() => { if (!busy) setConfirm(null); }}>
+    {archiveRequest?.organizationId === settings.organizationId && <ArchiveConfirmation category="Templates"
+      targets={archiveRequest.ids.map(id => ({ id, archivedAt: null }))} settings={settings} onFailure={recordLifecycleFailure} onClose={() => setArchiveRequest(null)}
+      onDone={result => { finishLifecycle(result, false); setArchiveRequest(null); }} />}
+    {confirm?.organizationId === settings.organizationId && <Modal title="Delete templates?" onClose={() => { if (!busy) setConfirm(null); }}>
       <div className="space-y-3 text-sm">
-        <p>{'Permanently delete ' + confirm.ids.length + (confirm.ids.length === 1 ? ' template?' : ' templates?')}</p>
+        <p>{'Delete ' + confirm.ids.length + (confirm.ids.length === 1 ? ' template?' : ' templates?')}</p>
+        <p>History and references are retained. Templates required by active campaigns cannot be deleted.</p>
         {actionError && <p role="alert" className="text-red-700 dark:text-red-300">{actionError}</p>}
         <div className="flex justify-end gap-2">
           <button disabled={busy} className={button} onClick={() => setConfirm(null)}>Cancel</button>
@@ -425,6 +514,6 @@ export default function Explorer() {
         </div>
       </div>
     </Modal>}
-    {!detail && !confirm && feedback && <div className="pointer-events-none absolute right-3 bottom-13 z-30">{feedback}</div>}
+    {!detail && !confirm && feedback && <div className="absolute right-3 bottom-13 z-30">{feedback}</div>}
   </ListingPage>;
 }

@@ -89,10 +89,11 @@ export default function CampaignTemplatePicker({ templates, selected, selectedId
             "aria-activedescendant": records[active] ? optionId(active) : undefined }}
           onChange={value => { setQuery(value); turnPage(1); }} />
         <ul id={id + "-results"} role="listbox" aria-label="Template choices"
-          className="campaign-audience-options min-w-0 rounded-md border border-slate-700 bg-field">
+          className="dropdown-surface campaign-audience-options min-w-0">
           {records.map(({ id, name, status }, index) => <li key={id} id={optionId(index)} role="option" aria-selected={String(id) === selectedId}
-            className={"campaign-audience-option flex min-w-0 cursor-pointer items-center gap-2 border-b border-slate-700/60 px-2 text-sm last:border-b-0 hover:bg-panel " +
-              (active === index ? "bg-panel outline -outline-offset-1 outline-current" : "")}
+            className={"campaign-audience-option flex min-w-0 cursor-pointer items-center gap-2 rounded px-2 hover:bg-field " +
+              (String(id) === selectedId ? "dropdown-selected " : "") +
+              (active === index ? "bg-field outline -outline-offset-1 outline-current" : "")}
             onMouseDown={event => event.preventDefault()} onClick={() => choose(String(id))}>
             <span className="min-w-0 flex-1 truncate" title={name}>{name}</span>
             <span className="shrink-0 text-right text-xs text-muted">{templateStatusLabel(status)}</span>

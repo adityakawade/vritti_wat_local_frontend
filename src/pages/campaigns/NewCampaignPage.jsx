@@ -3,7 +3,8 @@ import { Link, useNavigate, useOutletContext, useSearchParams } from "react-rout
 import { Plus, Upload } from "lucide-react";
 import { button, compactButton, formField, primary } from "../../components/ui/controlStyles.js";
 import { whatsAppAccountForTemplate, whatsAppAccountsForOrganization } from "../../services/demoSettings.js";
-import { loadTemplates, recordTemplateUsage, templateCatalogEvent, templatesForOrganization } from "../../services/demoTemplates.js";
+import { withCampaignLifecycleLock } from "../../services/archiveRepository.js";
+import { loadTemplates, recordTemplateUsage, templateCatalogEvent, activeTemplatesForOrganization } from "../../services/demoTemplates.js";
 import { emptyContactMetadata, fetchContactMetadata, fetchAudienceIndex, readContactMetadata } from "../contacts/contactRepository.js";
 import { acknowledgeCampaignImport, getCampaignImportResult, getImportJob, isImportRunning, showImport, subscribeImportJob } from "../contacts/contactImportJob.js";
 import ContactImport from "../contacts/components/ContactImport.jsx";
@@ -52,7 +53,7 @@ const NewCampaignPage = () => {
   const [metadata, setMetadata] = useState(() => readContactMetadata(settings.organizationId));
   const [review, setReview] = useState(null);
   const [templateCatalog, setTemplates] = useState(loadTemplates);
-  const templates = templatesForOrganization(templateCatalog, settings.organizationId);
+  const templates = activeTemplatesForOrganization(templateCatalog, settings.organizationId);
   const [savedTemplate, setSavedTemplate] = useState(null);
   const [selection, setSelection] = useState(() => {
     const tag = params.get("tag");
@@ -329,7 +330,7 @@ const NewCampaignPage = () => {
 
   async function queueCampaign(plan, signal, latestMetadata) {
     const latestTemplates = loadTemplates();
-    const currentTemplate = templatesForOrganization(latestTemplates, settings.organizationId)
+    const currentTemplate = activeTemplatesForOrganization(latestTemplates, settings.organizationId)
       .find(record => String(record.id) === templateId);
     if (currentTemplate?.status !== "approved" || currentTemplate.updatedAt !== template.updatedAt) {
       setTemplates(latestTemplates);
@@ -360,19 +361,26 @@ const NewCampaignPage = () => {
       await writeAudienceSnapshot("campaigns", settings.organizationId, recipientSnapshot, plan.recipients);
       if (signal.aborted) return;
     }
-    const campaign = submitDraft(draftId, {
-      organizationId: settings.organizationId, name: name.trim(), numberId: sender.id, senderNumber: sender.number, templateId,
-      templateSnapshot: messageTemplateSnapshot(currentTemplate),
-      audienceId: groups[0] || "individual",
-      audienceName: plan.name, audienceCount: plan.count,
-      ...(!resolveOnSchedule && (recipientSnapshot ? { recipientSnapshot } : { recipients: plan.recipients })),
-      ...(segmentIds.length > 0 && { audienceSegmentSnapshot: segmentSnapshot, resolveOnSchedule }),
-      audienceSelection: { tagIds, segmentIds, contactIds: contacts.map(({ id }) => id),
-        includeAllOptedIn: groups.includes(optedInSegment) },
-      audienceTagSnapshot: snapshotCampaignTags(effectiveTagIds, latestMetadata),
-      messagesPerSecond: rate, retryCappedNextDay: retry, firstName, status,
-      scheduledAt: status === "scheduled" ? new Date(date).toISOString() : null,
+    const campaign = await withCampaignLifecycleLock(() => {
+      if (signal.aborted) return;
+      const canStillUseTemplate = activeTemplatesForOrganization(loadTemplates(), settings.organizationId)
+        .some(record => String(record.id) === templateId && record.status === "approved" && record.updatedAt === currentTemplate.updatedAt);
+      if (!canStillUseTemplate) { setError("The template changed. Choose an available template before sending."); return; }
+      return submitDraft(draftId, {
+        organizationId: settings.organizationId, name: name.trim(), numberId: sender.id, senderNumber: sender.number, templateId,
+        templateSnapshot: messageTemplateSnapshot(currentTemplate),
+        audienceId: groups[0] || "individual",
+        audienceName: plan.name, audienceCount: plan.count,
+        ...(!resolveOnSchedule && (recipientSnapshot ? { recipientSnapshot } : { recipients: plan.recipients })),
+        ...(segmentIds.length > 0 && { audienceSegmentSnapshot: segmentSnapshot, resolveOnSchedule }),
+        audienceSelection: { tagIds, segmentIds, contactIds: contacts.map(({ id }) => id),
+          includeAllOptedIn: groups.includes(optedInSegment) },
+        audienceTagSnapshot: snapshotCampaignTags(effectiveTagIds, latestMetadata),
+        messagesPerSecond: rate, retryCappedNextDay: retry, firstName, status,
+        scheduledAt: status === "scheduled" ? new Date(date).toISOString() : null,
+      });
     });
+    if (campaign === undefined) return;
     if (campaign === false) {
       setError("Browser storage could not save this send plan. The campaign is still a draft. Try a smaller audience or free up browser storage.");
       return;

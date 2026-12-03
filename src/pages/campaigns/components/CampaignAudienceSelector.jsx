@@ -133,11 +133,11 @@ export default function CampaignAudienceSelector({ metadata, groups, contacts, a
               if (searchText(value) !== query) { setPage(1); setResponse(null); }
               setSearch({ ...search, [view]: value });
             }} />
-          <div className="campaign-audience-options min-w-0 rounded-md border border-slate-700 bg-field" aria-label="Audience options">
+          <div className="dropdown-surface campaign-audience-options min-w-0" aria-label="Audience options">
             {open && items.map(item => {
               const checked = showingTags ? selectedGroups.has(item.id) : selectedContacts.has(item.id);
               const name = item.name || "Unnamed contact";
-              return <label key={item.id} className="campaign-audience-option flex min-w-0 cursor-pointer items-center gap-2 border-b border-slate-700/60 px-2 text-sm last:border-b-0 hover:bg-panel">
+              return <label key={item.id} className={"campaign-audience-option flex min-w-0 cursor-pointer items-center gap-2 rounded px-2 hover:bg-field " + (checked ? "dropdown-selected" : "")}>
                 <input type="checkbox" className="size-3.5 shrink-0 accent-teal-700 dark:accent-teal-300"
                   checked={checked} disabled={showingTags && !tagsOnly && !item.count && !checked && !segments?.some(segment => segment.id === item.id)}
                   onChange={() => showingTags ? onGroupToggle(item.id) : onContactToggle(item)} />
